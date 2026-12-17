@@ -1,0 +1,7 @@
+hardening:
+  disable_ipv6: true
+  network_sysctl: true
+  kernel_lockdown: true
+  firewall_fail_closed: true
+  lock_model_perms: true
+  verify_systemd_sandbox: true

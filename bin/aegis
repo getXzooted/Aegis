@@ -1,0 +1,23 @@
+#!/bin/bash
+# AEGIS CLI CONTROLLER
+set -euo pipefail
+
+if [[ -d "/opt/aegis" ]]; then
+    export AEGIS_ROOT="/opt/aegis"
+else
+    SCRIPT_PATH="$(readlink -f "$0")"
+    export AEGIS_ROOT="$(dirname "$(dirname "$SCRIPT_PATH")")"
+fi
+
+if [[ ! -f "$AEGIS_ROOT/env.sh" ]]; then
+    echo "CRITICAL: Environment file not found at $AEGIS_ROOT/env.sh"
+    exit 1
+fi
+source "$AEGIS_ROOT/env.sh"
+
+if [[ $EUID -ne 0 ]]; then
+    log_error "Aegis must be run as root. Try: sudo aegis ${1:-help}"
+    exit 1
+fi
+
+source "$MODULES_DIR/system/command.sh"
