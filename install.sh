@@ -2,7 +2,7 @@
 # AEGIS BOOTSTRAP INSTALLER (Single-Call Curl Target)
 set -euo pipefail
 
-REPO_URL="${AEGIS_REPO:-https://github.com/getXrooted/aegis.git}"
+REPO_URL="${AEGIS_REPO:-https://github.com/getXzooted/aegis.git}"
 INSTALL_DIR="/opt/aegis"
 TMP_DIR="$(mktemp -d /tmp/aegis-install.XXXXXX)"
 trap 'rm -rf "$TMP_DIR"' EXIT
