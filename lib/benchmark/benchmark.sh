@@ -59,12 +59,12 @@ aegis_benchmark() {
         T_END=$(date +%s.%N)
         TEMP_NOW="$(_bench_temp_c)"
 
-        SUMMARY_LINE=$(python3 - "$i" "$RUNS" "$T_START" "$T_END" "$TEMP_NOW" "$TMP_RESULTS" <<'PYEOF' <<< "$RESP"
-import json, sys
+        SUMMARY_LINE=$(AEGIS_RESP="$RESP" python3 - "$i" "$RUNS" "$T_START" "$T_END" "$TEMP_NOW" "$TMP_RESULTS" <<'PYEOF'
+import json, os, sys
 
 idx, total, t_start, t_end, temp_c, out_path = sys.argv[1:7]
 wall_s = float(t_end) - float(t_start)
-data = json.load(sys.stdin)
+data = json.loads(os.environ["AEGIS_RESP"])
 
 timings = data.get("timings", {})
 usage = data.get("usage", {})
