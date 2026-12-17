@@ -11,6 +11,7 @@ Commands:
   runtime   Compile llama.cpp (-DLLAMA_CURL=OFF) & deploy systemd unit
   harden    Apply kernel, fail-closed iptables, and filesystem lockdown
   verify    Run read-only audit of network, process, and memory state
+  benchmark [runs]   Run deterministic inference benchmark (optional: repeat N times for stats)
   status    Show service status and RAM headroom
   help      Show this help menu
 EOF
