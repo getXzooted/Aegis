@@ -72,8 +72,11 @@ while true; do
             read -rp $'\nPress Enter to return to Aegis Desktop...'
             ;;
         3)
+            CHAPTERS=$(whiptail --title "[ ECHO: THE ANOMALY // ROGUE AI ]" \
+                --inputbox "How many chapters to generate?" 10 58 "3" \
+                3>&1 1>&2 2>&3) || continue
             clear
-            bash /boot/firmware/echo_novel.sh
+            bash "$AEGIS_DIR/lib/echo/echo.sh" "${CHAPTERS:-3}"
             read -rp $'\nPress Enter to return to Aegis Desktop...'
             ;;
         4)
