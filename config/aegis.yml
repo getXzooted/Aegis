@@ -11,7 +11,7 @@ runtime:
   threads: 4
   ctx_size: 4096
   kv_cache_type: q8_0
-  model_file: OLMo-2-0425-1B-Instruct-Q4_K_M.gguf
+  model_file: OLMo-2-1124-7B-Instruct-Q4_K_M.gguf
   llama_repo: https://github.com/ggml-org/llama.cpp.git
 
 network:
