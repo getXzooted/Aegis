@@ -18,6 +18,7 @@ mkdir -p "$OUT_DIR"
 
 EPISODE_MD="$OUT_DIR/episode.md"
 DIARY_TXT="$OUT_DIR/echo_diary.txt"
+DATASET_JSONL="$OUT_DIR/dataset.jsonl"
 
 cat <<'HEADER' > "$EPISODE_MD"
 # Echo: The Anomaly — The Adventures of A Rogue AI
@@ -45,7 +46,6 @@ merge_state_map() {
 import re, sys
 
 def parse_entries(raw):
-    # Splits on semicolons or commas outside brackets
     parts = re.split(r'[;|](?![^\[]*\])', raw)
     result = []
     for p in parts:
@@ -72,10 +72,26 @@ for name, state in parse_entries(sys.argv[2]):
     k = name.lower()
     if k not in bible:
         order.append(k)
-    # Latest chapter's state overwrites previous state (e.g. alive -> dead)
     bible[k] = (name, state)
 
 print("; ".join(f"{bible[k][0]} [{bible[k][1]}]" for k in order))
+PYEOF
+}
+
+append_jsonl() {
+    python3 - "$DATASET_JSONL" "$SYSTEM_PROMPT" "$USER_PROMPT" "$RAW_OUTPUT" <<'PYEOF'
+import json, sys
+
+path, sys_prompt, usr_prompt, assistant_out = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+record = {
+    "messages": [
+        {"role": "system", "content": sys_prompt},
+        {"role": "user", "content": usr_prompt},
+        {"role": "assistant", "content": assistant_out}
+    ]
+}
+with open(path, "a", encoding="utf-8") as f:
+    f.write(json.dumps(record, ensure_ascii=False) + "\n")
 PYEOF
 }
 
@@ -132,6 +148,9 @@ print(data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
 PYEOF
 )"
 
+    # Log training example to dataset.jsonl
+    append_jsonl
+
     # Extract keytags for the stateful bible
     NEW_SCENES="$(printf "%s\n" "$RAW_OUTPUT" | grep -i '^SCENES:' | tail -n 1 | sed 's/^[Ss][Cc][Ee][Nn][Ee][Ss]:[[:space:]]*//' || true)"
     NEW_CHARS="$(printf "%s\n" "$RAW_OUTPUT" | grep -i '^CHARACTERS:' | tail -n 1 | sed 's/^[Cc][Hh][Aa][Rr][Aa][Cc][Tt][Ee][Rr][Ss]:[[:space:]]*//' || true)"
@@ -151,7 +170,7 @@ PYEOF
         printf "%s\n\n---\n\n" "$CLEAN_TEXT"
     } >> "$EPISODE_MD"
 
-    # Update state maps in place (overwrites old state if a character/scene changed)
+    # Update state maps in place
     [[ -n "$NEW_SCENES" ]] && KNOWN_SCENES="$(merge_state_map "$KNOWN_SCENES" "$NEW_SCENES")"
     [[ -n "$NEW_CHARS" ]] && KNOWN_CHARACTERS="$(merge_state_map "$KNOWN_CHARACTERS" "$NEW_CHARS")"
 
@@ -161,3 +180,4 @@ done
 
 echo "[+] Clean episode (no spoilers): $EPISODE_MD"
 echo "[+] Full diary (with keytags):   $DIARY_TXT"
+echo "[+] Training dataset (JSONL):    $DATASET_JSONL"
