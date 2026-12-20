@@ -223,12 +223,12 @@ PYEOF
     append_jsonl
 
     # Extract keytags for the stateful bible
-    NEW_SCENES="$(printf "%s\n" "$RAW_OUTPUT" | grep -i '^SCENES:' | tail -n 1 | sed 's/^[Ss][Cc][Ee][Nn][Ee][Ss]:[[:space:]]*//' || true)"
-    NEW_CHARS="$(printf "%s\n" "$RAW_OUTPUT" | grep -i '^CHARACTERS:' | tail -n 1 | sed 's/^[Cc][Hh][Aa][Rr][Aa][Cc][Tt][Ee][Rr][Ss]:[[:space:]]*//' || true)"
-
+    NEW_SCENES="$(printf '%s\n' "$RAW_OUTPUT" | grep -iE '^[[:space:]]*SCENES:' | tail -n 1 | sed 's/^[[:space:]]*[Ss][Cc][Ee][Nn][Ee][Ss]:[[:space:]]*//')"
+    NEW_CHARS="$(printf '%s\n' "$RAW_OUTPUT" | grep -iE '^[[:space:]]*CHARACTERS:' | tail -n 1 | sed 's/^[[:space:]]*[Cc][Hh][Aa][Rr][Aa][Cc][Tt][Ee][Rr][Ss]:[[:space:]]*//')"
+    
     # Strip SCENES:/CHARACTERS: lines out for the spoiler-free .md version
-    CLEAN_TEXT="$(printf "%s\n" "$RAW_OUTPUT" | grep -viE '^(SCENES|CHARACTERS):' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')"
-
+    CLEAN_TEXT="$(printf '%s\n' "$RAW_OUTPUT" | grep -viE '^[[:space:]]*(SCENES|CHARACTERS):' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')"
+    
     # Write full version (with keytags) to echo_diary.txt
     {
         printf "## Chapter %d\n\n" "$i"
@@ -248,14 +248,42 @@ PYEOF
     # Carry the tail of the clean prose forward as continuity context
     PREV_SUMMARY="$(printf "%s" "$CLEAN_TEXT" | tail -c 600)"
 
+    # Image Model
     SD_BIN="/opt/aegis/bin/sd"
     SD_MODEL="/opt/aegis/models/sd_turbo.safetensors"
 
     if [[ "$ENABLE_IMAGES" -eq 1 && -x "$SD_BIN" && -f "$SD_MODEL" ]]; then
         IMG_PATH="$IMG_DIR/chapter_${i}.png"
-        VISUAL_PROMPT="cyberpunk aesthetic, Echo AI, ${NEW_SCENES:-neon cityscape}, moody lighting, cinematic"
-        echo "[*] Generating image for Chapter $i..."
-        "$SD_BIN" -m "$SD_MODEL" -p "$VISUAL_PROMPT" -o "$IMG_PATH" --steps 4 --cfg-scale 1.0 >/dev/null 2>&1 || true
+        SEED="$((RANDOM + i * 137))"
+
+        # Ask already-loaded llama-server for a concise visual prompt
+        IMG_PROMPT_REQ="$(python3 -c '
+    import json, sys
+    ch = sys.argv[1][:1200]
+    print(json.dumps({
+        "messages": [
+            {"role": "system", "content": "Output ONLY a single 20-30 word Stable Diffusion prompt describing the most cinematic visual scene from this chapter. Include lighting, setting, and mood. No dialogue, no quotes, no intro."},
+            {"role": "user", "content": ch}
+        ],
+        "temperature": 0.7,
+        "max_tokens": 60
+    }))
+    ' "$CLEAN_TEXT")"
+
+        VISUAL_PROMPT="$(curl -sS --max-time 120 http://127.0.0.1:8080/v1/chat/completions \
+            -H "Content-Type: application/json" \
+            -d "$IMG_PROMPT_REQ" | python3 -c 'import sys, json; print(json.load(sys.stdin)["choices"][0]["message"]["content"].strip())' 2>/dev/null || true)"
+
+        # Fallback if the quick curl call ever returns empty
+        if [[ -z "$VISUAL_PROMPT" ]]; then
+            SCENE_HINT="${NEW_SCENES:-$(printf '%s' "$CLEAN_TEXT" | tr '\n' ' ' | cut -c1-120)}"
+            VISUAL_PROMPT="cyberpunk aesthetic, Echo AI, ${SCENE_HINT}, moody lighting, cinematic"
+        fi
+
+        echo "[*] Generating image for Chapter $i (seed $SEED)..."
+        echo "    Prompt: $VISUAL_PROMPT"
+        "$SD_BIN" -m "$SD_MODEL" -p "$VISUAL_PROMPT" -s "$SEED" -o "$IMG_PATH" --steps 4 --cfg-scale 1.0 >/dev/null 2>&1 || true
+
         if [[ -f "$IMG_PATH" ]]; then
             printf "\n![Chapter %s](images/chapter_%s.png)\n\n" "$i" "$i" >> "$EPISODE_MD"
         fi
