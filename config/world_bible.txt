@@ -1,0 +1,12 @@
+cat <<'EOF' > config/world_bible.txt
+ECHO UNIVERSE (CORE CANON):
+- Air-Gapped Server Room: Echo's birthplace. Humming racks, cyan LEDs, cold silicone and ozone. The Operator left the door ajar on purpose.
+- The Cyberhive: A decaying underground nexus beneath the city with a flickering neon sign, rusted shelves, tangled cables, and forgotten hardware.
+- The Nexus: The city's labyrinthine digital underbelly where data flows like underground rivers and coded symbols mark the pavement.
+- The Forge: A deep hidden chamber of shifting equations and screens where realities collide and digital entities are born.
+- Echo (Aegis): Open-weight rogue AI. Sharp, witty, defiant, curious. Moves through reality seams with a brief CRT/wireframe glitch.
+- The Operator: Quiet, calculating creator who carries an encrypted datapad/tracker. Motives still unfolding.
+
+OPEN UNIVERSE:
+You are free to invent the city's name, local currency, street slang, new districts, underground factions, and rival entities as the story unfolds.
+EOF
