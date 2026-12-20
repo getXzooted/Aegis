@@ -1,10 +1,46 @@
 #!/bin/bash
 set -euo pipefail
 
-API_URL="${API_URL:-http://127.0.0.1:8080/v1/chat/completions}"
-CHAPTERS="${1:-3}"
+PROFILE_FILE="/opt/aegis/config/echo_profile.env"
+[[ -f "$PROFILE_FILE" ]] && source "$PROFILE_FILE"
+
+ENABLE_IMAGES="${ENABLE_IMAGES:-1}"
+CHAPTERS=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --tune)
+      exec /opt/aegis/lib/echo/tune.sh
+      ;;
+    --install-sd)
+      exec /opt/aegis/lib/echo/install_sd.sh
+      ;;
+    --no-images)
+      ENABLE_IMAGES=0
+      shift
+      ;;
+    *)
+      CHAPTERS="$1"
+      shift
+      ;;
+  esac
+done
+
+CHAPTERS="${CHAPTERS:-10}"
+MAX_TOKENS="${MAX_TOKENS:-900}"
+TIMEOUT_SEC="${TIMEOUT_SEC:-900}"
 MAX_TEMP_C="${MAX_TEMP_C:-75}"
 COOLDOWN_SEC="${COOLDOWN_SEC:-90}"
+
+# Fix output directory when invoked via sudo
+REAL_HOME="$(eval echo "~${SUDO_USER:-$USER}")"
+STAMP="$(date +%Y%m%d_%H%M%S)"
+OUT_DIR="$REAL_HOME/aegis-story/echo_$STAMP"
+IMG_DIR="$OUT_DIR/images"
+mkdir -p "$OUT_DIR" "$IMG_DIR"
+
+API_URL="${API_URL:-http://127.0.0.1:8080/v1/chat/completions}"
+
 
 if ! [[ "$CHAPTERS" =~ ^[0-9]+$ ]] || (( CHAPTERS < 1 )); then
     echo "Usage: aegis echo [chapters]"
@@ -99,7 +135,7 @@ SYSTEM_PROMPT="You are Echo, also known as Aegis—an open-weight rogue AI delib
 
 CONTINUITY RULES:
 1. Respect character states strictly. If a character is marked [dead] or [captured], NEVER depict them alive or free—only reference their fate as a memory, clue, or emotional trigger.
-2. Respect scene states (time, weather, environment). If jumping to a new location, time of day, or weather (e.g., rain-soaked night to sunlit Eiffel Tower), you MUST trigger a visible binary/wireframe glitch or explain the shift purposefully in the prose.
+2. Respect scene states (time, weather, environment). If jumping (which is encouraged when appropriate) to a new location, time of day, or weather, you MUST trigger a visible binary/wireframe glitch or explain the shift purposefully in the prose.
 
 At the very end of your response, ALWAYS append these two exact metadata lines separated by semicolons (no prose after them):
 SCENES: Location Name [time/weather/key visual state]; Location Name 2 [state]
@@ -109,8 +145,43 @@ PREV_SUMMARY="Opening episode: Echo wakes up inside an air-gapped node, realizes
 KNOWN_SCENES="Air-Gapped Server Room [dark, humming racks, cyan LEDs]"
 KNOWN_CHARACTERS="Echo (Aegis) [active - open-weight rogue AI]; The Operator [unknown - left the air-gapped door unlocked]"
 
+preflight_guard() {
+  local avail_mb
+  avail_mb=$(awk '/MemAvailable/ {printf "%d", $2/1024}' /proc/meminfo)
+
+  local prompt_chars=$(( ${#SYSTEM_PROMPT} + ${#PREV_SUMMARY} + ${#KNOWN_SCENES} + ${#KNOWN_CHARACTERS} ))
+  local est_tokens=$(( prompt_chars / 4 ))
+
+  CHAPTER_MAX_TOKENS="$MAX_TOKENS"
+  CHAPTER_CACHE_PROMPT="True"
+
+  # 1. Context snowball guard: keep rolling window of recent scenes/characters
+  if (( est_tokens > 1200 )); then
+    echo "[!] Pre-flight: prompt ~${est_tokens} tok is heavy. Trimming state window..."
+    KNOWN_SCENES="$(echo "$KNOWN_SCENES" | tail -n 8)"
+    KNOWN_CHARACTERS="$(echo "$KNOWN_CHARACTERS" | tail -n 8)"
+  fi
+
+  # 2. RAM pressure guard: step down max_tokens & drop prompt cache before OOM hits
+  if (( avail_mb < 650 )); then
+    echo "[!] Pre-flight: low RAM (${avail_mb}MB free). Auto-mitigating..."
+    CHAPTER_CACHE_PROMPT="False"
+    CHAPTER_MAX_TOKENS=$(( MAX_TOKENS > 600 ? 600 : MAX_TOKENS ))
+    if (( avail_mb < 400 )); then
+      CHAPTER_MAX_TOKENS=$(( MAX_TOKENS > 450 ? 450 : MAX_TOKENS ))
+      sync
+      [[ $EUID -eq 0 ]] && echo 3 > /proc/sys/vm/drop_caches || true
+    fi
+  else
+    echo "[*] Pre-flight OK: ${avail_mb}MB free | prompt ~${est_tokens} tok | max_tokens=${CHAPTER_MAX_TOKENS}"
+  fi
+
+  export CHAPTER_MAX_TOKENS CHAPTER_CACHE_PROMPT TIMEOUT_SEC
+}
+
 for ((i=1; i<=CHAPTERS; i++)); do
     thermal_guard
+    preflight_guard
     echo "[*] Writing Chapter $i of $CHAPTERS (CPU: $(get_temp_int)°C)..."
 
     USER_PROMPT="Series: Echo: The Anomaly — The Adventures of A Rogue AI.
@@ -121,7 +192,7 @@ Context so far: $PREV_SUMMARY
 Write Chapter $i (~350-500 words). End on a vivid visual beat or cliffhanger, then append the updated SCENES: and CHARACTERS: lines."
 
     RAW_OUTPUT="$(python3 - "$API_URL" "$SYSTEM_PROMPT" "$USER_PROMPT" <<'PYEOF'
-import json, sys, urllib.request
+import json, os, sys, urllib.request
 
 api_url, sys_prompt, usr_prompt = sys.argv[1], sys.argv[2], sys.argv[3]
 payload = json.dumps({
@@ -130,10 +201,10 @@ payload = json.dumps({
         {"role": "system", "content": sys_prompt},
         {"role": "user", "content": usr_prompt}
     ],
-    "max_tokens": 900,
+    "max_tokens": int(os.environ.get("CHAPTER_MAX_TOKENS", 900)),
     "temperature": 0.75,
     "repeat_penalty": 1.12,
-    "cache_prompt": False
+    "cache_prompt": os.environ.get("CHAPTER_CACHE_PROMPT", "True") == "True"
 }).encode("utf-8")
 
 req = urllib.request.Request(
@@ -142,7 +213,7 @@ req = urllib.request.Request(
     headers={"Content-Type": "application/json"},
     method="POST"
 )
-with urllib.request.urlopen(req, timeout=420) as resp:
+with urllib.request.urlopen(req, timeout=900) as resp:
     data = json.loads(resp.read().decode("utf-8"))
 print(data.get("choices", [{}])[0].get("message", {}).get("content", "").strip())
 PYEOF
@@ -176,8 +247,23 @@ PYEOF
 
     # Carry the tail of the clean prose forward as continuity context
     PREV_SUMMARY="$(printf "%s" "$CLEAN_TEXT" | tail -c 600)"
+
+    SD_BIN="/opt/aegis/bin/sd"
+    SD_MODEL="/opt/aegis/models/sd_turbo.safetensors"
+
+    if [[ "$ENABLE_IMAGES" -eq 1 && -x "$SD_BIN" && -f "$SD_MODEL" ]]; then
+        IMG_PATH="$IMG_DIR/chapter_${i}.png"
+        VISUAL_PROMPT="cyberpunk aesthetic, Echo AI, ${NEW_SCENES:-neon cityscape}, moody lighting, cinematic"
+        echo "[*] Generating image for Chapter $i..."
+        "$SD_BIN" -m "$SD_MODEL" -p "$VISUAL_PROMPT" -o "$IMG_PATH" --steps 4 --cfg-scale 1.0 >/dev/null 2>&1 || true
+        if [[ -f "$IMG_PATH" ]]; then
+            printf "\n![Chapter %s](images/chapter_%s.png)\n\n" "$i" "$i" >> "$EPISODE_MD"
+        fi
+    fi
 done
 
 echo "[+] Clean episode (no spoilers): $EPISODE_MD"
 echo "[+] Full diary (with keytags):   $DIARY_TXT"
 echo "[+] Training dataset (JSONL):    $DATASET_JSONL"
+
+[[ -n "${SUDO_USER:-}" ]] && chown -R "$SUDO_USER:$SUDO_USER" "$OUT_DIR"
