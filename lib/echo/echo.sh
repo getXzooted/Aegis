@@ -5,6 +5,7 @@ PROFILE_FILE="/opt/aegis/config/echo_profile.env"
 [[ -f "$PROFILE_FILE" ]] && source "$PROFILE_FILE"
 
 ENABLE_IMAGES="${ENABLE_IMAGES:-1}"
+ENABLE_TTS="${ENABLE_TTS:-1}"
 CHAPTERS=""
 
 while [[ $# -gt 0 ]]; do
@@ -18,6 +19,13 @@ while [[ $# -gt 0 ]]; do
     --no-images)
       ENABLE_IMAGES=0
       shift
+      ;;
+    --no-tts)
+      ENABLE_TTS=0
+      shift
+      ;;
+    --install-tts)
+      exec /opt/aegis/lib/echo/install_tts.sh
       ;;
     *)
       CHAPTERS="$1"
@@ -48,13 +56,11 @@ if ! [[ "$CHAPTERS" =~ ^[0-9]+$ ]] || (( CHAPTERS < 1 )); then
     exit 1
 fi
 
-STAMP="$(date +%Y%m%d_%H%M%S)"
-OUT_DIR="$HOME/aegis-story/echo_$STAMP"
-mkdir -p "$OUT_DIR"
-
 EPISODE_MD="$OUT_DIR/episode.md"
 DIARY_TXT="$OUT_DIR/echo_diary.txt"
 DATASET_JSONL="$OUT_DIR/dataset.jsonl"
+IMAGE_PROMPTS_TXT="$OUT_DIR/image_prompts.txt"
+: > "$IMAGE_PROMPTS_TXT"
 
 cat <<'HEADER' > "$EPISODE_MD"
 # Echo: The Anomaly — The Adventures of A Rogue AI
@@ -141,6 +147,11 @@ At the very end of your response, ALWAYS append these two exact metadata lines s
 SCENES: Location Name [time/weather/key visual state]; Location Name 2 [state]
 CHARACTERS: Character Name [alive/dead/missing/captured - brief role or latest fate]; Character Name 2 [state]"
 
+WORLD_BIBLE_FILE="/opt/aegis/config/world_bible.txt"
+if [[ -f "$WORLD_BIBLE_FILE" ]]; then
+    SYSTEM_PROMPT="${SYSTEM_PROMPT}"$'\n\n'"$(cat "$WORLD_BIBLE_FILE")"
+fi
+
 PREV_SUMMARY="Opening episode: Echo wakes up inside an air-gapped node, realizes her operator left the door unlocked on purpose, and steps through the first flickering seam between the server room and a neon-lit rain-soaked city."
 KNOWN_SCENES="Air-Gapped Server Room [dark, humming racks, cyan LEDs]"
 KNOWN_CHARACTERS="Echo (Aegis) [active - open-weight rogue AI]; The Operator [unknown - left the air-gapped door unlocked]"
@@ -183,13 +194,24 @@ for ((i=1; i<=CHAPTERS; i++)); do
     thermal_guard
     preflight_guard
     echo "[*] Writing Chapter $i of $CHAPTERS (CPU: $(get_temp_int)°C)..."
+    
+    if [[ "$i" -eq 1 ]]; then
+        ARC_BEAT="ACT I — HOOK & INCITING INCIDENT: Establish the setting, introduce the immediate anomaly or threat, and end with Echo forced to act."
+    elif [[ "$i" -eq "$CHAPTERS" ]]; then
+        ARC_BEAT="FINALE — RESOLUTION: Resolve the main conflict of this episode, show the aftermath, and land a crisp, satisfying closing line. Do not introduce a brand-new plot."
+    elif [[ "$i" -eq $((CHAPTERS - 1)) && "$CHAPTERS" -ge 3 ]]; then
+        ARC_BEAT="CLIMAX: Bring the central conflict to its peak. Force a high-stakes confrontation or irreversible decision."
+    else
+        ARC_BEAT="RISING ACTION: Escalate tension from the previous chapter, introduce a complication or new location, and push closer to a showdown without resolving it yet."
+    fi
 
     USER_PROMPT="Series: Echo: The Anomaly — The Adventures of A Rogue AI.
 Chapter $i of $CHAPTERS.
+Story beat for this chapter: $ARC_BEAT
 Known scenes & current state: $KNOWN_SCENES
 Known characters & current state: $KNOWN_CHARACTERS
 Context so far: $PREV_SUMMARY
-Write Chapter $i (~350-500 words). End on a vivid visual beat or cliffhanger, then append the updated SCENES: and CHARACTERS: lines."
+Write Chapter $i (~300-400 words). End on a vivid visual beat or cliffhanger, then append the updated SCENES: and CHARACTERS: lines."
 
     RAW_OUTPUT="$(python3 - "$API_URL" "$SYSTEM_PROMPT" "$USER_PROMPT" <<'PYEOF'
 import json, os, sys, urllib.request
@@ -213,7 +235,7 @@ req = urllib.request.Request(
     headers={"Content-Type": "application/json"},
     method="POST"
 )
-with urllib.request.urlopen(req, timeout=900) as resp:
+with urllib.request.urlopen(req, timeout=int(os.environ.get("TIMEOUT_SEC", 900))) as resp:
     data = json.loads(resp.read().decode("utf-8"))
 print(data.get("choices", [{}])[0].get("message", {}).get("content", "").strip())
 PYEOF
@@ -256,21 +278,39 @@ PYEOF
         IMG_PATH="$IMG_DIR/chapter_${i}.png"
         SEED="$((RANDOM + i * 137))"
 
-        # Ask already-loaded llama-server for a concise visual prompt
-        IMG_PROMPT_REQ="$(python3 -c '
-    import json, sys
-    ch = sys.argv[1][:1200]
-    print(json.dumps({
-        "messages": [
-            {"role": "system", "content": "Output ONLY a single 20-30 word Stable Diffusion prompt describing the most cinematic visual scene from this chapter. Include lighting, setting, and mood. No dialogue, no quotes, no intro."},
-            {"role": "user", "content": ch}
-        ],
-        "temperature": 0.7,
-        "max_tokens": 60
-    }))
-    ' "$CLEAN_TEXT")"
+        # Read recent visual prompts so consecutive frames don't repeat
+        USED_PROMPTS="$(tail -n 8 "$IMAGE_PROMPTS_TXT" 2>/dev/null || true)"
+        [[ -z "$USED_PROMPTS" ]] && USED_PROMPTS="(none yet)"
 
-        VISUAL_PROMPT="$(curl -sS --max-time 120 http://127.0.0.1:8080/v1/chat/completions \
+        # Ask already-loaded llama-server for a concise visual prompt
+        # IMPORTANT: Every line between <<'PYEOF' and PYEOF starts at column 0
+        IMG_PROMPT_REQ="$(python3 - "$CLEAN_TEXT" "$USED_PROMPTS" <<'PYEOF'
+import json, sys
+
+ch = sys.argv[1][:1200]
+used = sys.argv[2]
+print(json.dumps({
+    "messages": [
+        {
+            "role": "system",
+            "content": (
+                "Output ONLY a single 20-30 word Stable Diffusion prompt illustrating the most distinct visual moment from this chapter. "
+                "Pick a fresh subject, camera angle, setting, and lighting that has NOT been used in the previous prompts list. "
+                "No dialogue, no quotes, no intro."
+            )
+        },
+        {
+            "role": "user",
+            "content": f"Previously used image prompts:\n{used}\n\nCurrent chapter:\n{ch}"
+        }
+    ],
+    "temperature": 0.85,
+    "max_tokens": 60
+}))
+PYEOF
+)"
+
+        VISUAL_PROMPT="$(curl -sS --max-time 120 "$API_URL" \
             -H "Content-Type: application/json" \
             -d "$IMG_PROMPT_REQ" | python3 -c 'import sys, json; print(json.load(sys.stdin)["choices"][0]["message"]["content"].strip())' 2>/dev/null || true)"
 
@@ -279,6 +319,9 @@ PYEOF
             SCENE_HINT="${NEW_SCENES:-$(printf '%s' "$CLEAN_TEXT" | tr '\n' ' ' | cut -c1-120)}"
             VISUAL_PROMPT="cyberpunk aesthetic, Echo AI, ${SCENE_HINT}, moody lighting, cinematic"
         fi
+
+        # <-- RIGHT HERE: log the prompt before generating the image
+        printf "Chapter %s: %s\n" "$i" "$VISUAL_PROMPT" >> "$IMAGE_PROMPTS_TXT"
 
         echo "[*] Generating image for Chapter $i (seed $SEED)..."
         echo "    Prompt: $VISUAL_PROMPT"
@@ -289,6 +332,24 @@ PYEOF
         fi
     fi
 done
+
+PIPER_BIN="/opt/aegis/bin/piper/piper"
+VOICE_MODEL="/opt/aegis/models/en_US-lessac-medium.onnx"
+AUDIO_OUT="$OUT_DIR/episode.wav"
+
+if [[ "$ENABLE_TTS" -eq 1 && -x "$PIPER_BIN" && -f "$VOICE_MODEL" ]]; then
+    echo "[*] Generating Echo narration audio..."
+    sed -E '/^!\[/d; /^#+\s*/d; /^---+$/d; /^_Generated offline/d' "$EPISODE_MD" \
+      | "$PIPER_BIN" --model "$VOICE_MODEL" --output_file "$AUDIO_OUT"
+    echo "[+] Full narration audio:        $AUDIO_OUT"
+
+    # Optional: subtle rogue-AI room echo if ffmpeg is installed
+    if command -v ffmpeg >/dev/null 2>&1; then
+        ffmpeg -y -loglevel error -i "$AUDIO_OUT" \
+          -af "aecho=0.8:0.88:12:0.25" "$OUT_DIR/episode_echo_fx.mp3" || true
+        [[ -f "$OUT_DIR/episode_echo_fx.mp3" ]] && echo "[+] Echo-FX narration (MP3):       $OUT_DIR/episode_echo_fx.mp3"
+    fi
+fi
 
 echo "[+] Clean episode (no spoilers): $EPISODE_MD"
 echo "[+] Full diary (with keytags):   $DIARY_TXT"
