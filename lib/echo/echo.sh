@@ -332,22 +332,43 @@ PYEOF
         fi
     fi
 done
-
 PIPER_BIN="/opt/aegis/bin/piper/piper"
-VOICE_MODEL="/opt/aegis/models/en_US-lessac-medium.onnx"
+VOICE_MODEL="/opt/aegis/models/en_GB-vctk-medium.onnx"
+VOICE_CONFIG="/opt/aegis/models/en_GB-vctk-medium.onnx.json"
+SPEAKER_NAME="p239"
+LENGTH_SCALE="1.8"
+SENTENCE_SILENCE="0.25"
 AUDIO_OUT="$OUT_DIR/episode.wav"
+AUDIO_RAW="$OUT_DIR/episode_raw.wav"
 
 if [[ "$ENABLE_TTS" -eq 1 && -x "$PIPER_BIN" && -f "$VOICE_MODEL" ]]; then
-    echo "[*] Generating Echo narration audio..."
-    sed -E '/^!\[/d; /^#+\s*/d; /^---+$/d; /^_Generated offline/d' "$EPISODE_MD" \
-      | "$PIPER_BIN" --model "$VOICE_MODEL" --output_file "$AUDIO_OUT"
-    echo "[+] Full narration audio:        $AUDIO_OUT"
+    SPEAKER_ID=$(grep -o "\"${SPEAKER_NAME}\": *[0-9]*" "$VOICE_CONFIG" | grep -o '[0-9]*$' || echo "13")
 
-    # Optional: subtle rogue-AI room echo if ffmpeg is installed
+    echo "[*] Generating Echo narration audio (${SPEAKER_NAME}, ID ${SPEAKER_ID})..."
+    {
+        printf "& "
+        sed -E '/^!\[/d; /^#+\s*/d; /^---+$/d; /^_Generated offline/d' "$EPISODE_MD"
+    } | "$PIPER_BIN" \
+          --model "$VOICE_MODEL" \
+          --speaker "$SPEAKER_ID" \
+          --length_scale "$LENGTH_SCALE" \
+          --sentence_silence "$SENTENCE_SILENCE" \
+          --output_file "$AUDIO_RAW"
+
     if command -v ffmpeg >/dev/null 2>&1; then
+        # Trim the leading "& " warm-up, apply dry Lucy EQ/compression, and pad 1.5s front silence
+        ffmpeg -y -loglevel error -i "$AUDIO_RAW" \
+          -af "atrim=start=0.18,asetpts=PTS-STARTPTS,highpass=f=150,equalizer=f=280:t=q:w=1.2:g=-3.5,equalizer=f=1800:t=q:w=1.5:g=-1.5,equalizer=f=3800:t=q:w=1.2:g=3,equalizer=f=8500:t=q:w=0.9:g=4.5,acompressor=threshold=-20dB:ratio=4:attack=3:release=50,alimiter=limit=0.95,adelay=1500|1500" \
+          "$AUDIO_OUT" && rm -f "$AUDIO_RAW"
+        echo "[+] Full narration audio:        $AUDIO_OUT"
+
+        # Optional: export MP3 copy with subtle rogue-AI room echo
         ffmpeg -y -loglevel error -i "$AUDIO_OUT" \
           -af "aecho=0.8:0.88:12:0.25" "$OUT_DIR/episode_echo_fx.mp3" || true
         [[ -f "$OUT_DIR/episode_echo_fx.mp3" ]] && echo "[+] Echo-FX narration (MP3):       $OUT_DIR/episode_echo_fx.mp3"
+    else
+        mv "$AUDIO_RAW" "$AUDIO_OUT"
+        echo "[+] Full narration audio (raw):  $AUDIO_OUT"
     fi
 fi
 
