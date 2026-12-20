@@ -27,9 +27,13 @@ if [[ ! -x "$SD_BIN" ]]; then
   mkdir -p "$BUILD_DIR/build"
   cd "$BUILD_DIR/build"
   cmake .. -DSD_BUILD_EXAMPLES=ON
-  make -j"$(nproc)"
+  make -j2
 
-  cp bin/sd "$SD_BIN"
+  if [[ -f "bin/sd-cli" ]]; then
+    cp bin/sd-cli "$SD_BIN"
+  else
+    cp bin/sd "$SD_BIN"
+  fi
   chmod +x "$SD_BIN"
 
   echo "[*] Cleaning up temporary build files..."
