@@ -333,62 +333,20 @@ PYEOF
     fi
 done
 
-# --- Existing Piper TTS (commented out while testing Qwen3-TTS) ---
-# python3 /opt/aegis/lib/echo/render_tts.py "$EPISODE_MD" "$EPISODE_WAV"
-
-# --- Qwen3-TTS (drops root back to normal user; runs after OLMo exits) ---
+# --- Qwen3-TTS Base Voice Clone (runs as unprivileged user after OLMo exits) ---
+EPISODE_WAV="$OUT_DIR/episode.wav"
 RUN_USER="${SUDO_USER:-$USER}"
 QWEN_PY="/opt/aegis/venv-qwen3/bin/python"
 QWEN_RENDER="/opt/aegis/lib/echo/render_qwen3.py"
 QWEN_INPUT="${SCRIPT_TXT:-$EPISODE_MD}"
 
-if [[ -x "$QWEN_PY" && -f "$QWEN_RENDER" ]]; then
+if [[ "$ENABLE_TTS" -eq 1 && -x "$QWEN_PY" && -f "$QWEN_RENDER" ]]; then
     echo "[echo] Starting Qwen3-TTS render as unprivileged user: $RUN_USER"
     echo "[echo] Input: $QWEN_INPUT -> Output: $EPISODE_WAV"
     sudo -u "$RUN_USER" "$QWEN_PY" "$QWEN_RENDER" "$QWEN_INPUT" "$EPISODE_WAV"
 else
-    echo "[echo] Qwen3-TTS venv or render_qwen3.py not found; skipping." >&2
+    echo "[echo] Qwen3-TTS disabled or missing venv/render_qwen3.py; skipping." >&2
 fi
-
-#PIPER_BIN="/opt/aegis/bin/piper/piper"
-#VOICE_MODEL="/opt/aegis/models/en_GB-vctk-medium.onnx"
-#VOICE_CONFIG="/opt/aegis/models/en_GB-vctk-medium.onnx.json"
-#SPEAKER_NAME="p239"
-#LENGTH_SCALE="1.8"
-#SENTENCE_SILENCE="0.25"
-#AUDIO_OUT="$OUT_DIR/episode.wav"
-#AUDIO_RAW="$OUT_DIR/episode_raw.wav"
-
-#if [[ "$ENABLE_TTS" -eq 1 && -x "$PIPER_BIN" && -f "$VOICE_MODEL" ]]; then
-#    SPEAKER_ID=$(grep -o "\"${SPEAKER_NAME}\": *[0-9]*" "$VOICE_CONFIG" | grep -o '[0-9]*$' || echo "13")
-
-#    echo "[*] Generating Echo narration audio (${SPEAKER_NAME}, ID ${SPEAKER_ID})..."
-#    {
-#        printf "& "
-#        sed -E '/^!\[/d; /^#+\s*/d; /^---+$/d; /^_Generated offline/d' "$EPISODE_MD"
-#    } | "$PIPER_BIN" \
-#          --model "$VOICE_MODEL" \
-#          --speaker "$SPEAKER_ID" \
-#          --length_scale "$LENGTH_SCALE" \
-#          --sentence_silence "$SENTENCE_SILENCE" \
-#          --output_file "$AUDIO_RAW"
-
-#    if command -v ffmpeg >/dev/null 2>&1; then
-#        # Trim the leading "& " warm-up, apply dry Lucy EQ/compression, and pad 1.5s front silence
-#        ffmpeg -y -loglevel error -i "$AUDIO_RAW" \
-#          -af "atrim=start=0.18,asetpts=PTS-STARTPTS,highpass=f=150,equalizer=f=280:t=q:w=1.2:g=-3.5,equalizer=f=1800:t=q:w=1.5:g=-1.5,equalizer=f=3800:t=q:w=1.2:g=3,equalizer=f=8500:t=q:w=0.9:g=4.5,acompressor=threshold=-20dB:ratio=4:attack=3:release=50,alimiter=limit=0.95,adelay=1500|1500" \
-#          "$AUDIO_OUT" && rm -f "$AUDIO_RAW"
-#        echo "[+] Full narration audio:        $AUDIO_OUT"
-
-#        # Optional: export MP3 copy with subtle rogue-AI room echo
-#        ffmpeg -y -loglevel error -i "$AUDIO_OUT" \
-#          -af "aecho=0.8:0.88:12:0.25" "$OUT_DIR/episode_echo_fx.mp3" || true
-#        [[ -f "$OUT_DIR/episode_echo_fx.mp3" ]] && echo "[+] Echo-FX narration (MP3):       $OUT_DIR/episode_echo_fx.mp3"
-#    else
-#        mv "$AUDIO_RAW" "$AUDIO_OUT"
-#        echo "[+] Full narration audio (raw):  $AUDIO_OUT"
-#    fi
-#fi
 
 echo "[+] Clean episode (no spoilers): $EPISODE_MD"
 echo "[+] Full diary (with keytags):   $DIARY_TXT"
