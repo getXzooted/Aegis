@@ -3,53 +3,86 @@ set -euo pipefail
 
 [[ $EUID -eq 0 ]] || { echo "[ERR] Run with: sudo bash $0"; exit 1; }
 
-MODEL="OLMo-2-1124-7B-Instruct-Q4_K_M.gguf"
-MODEL_PATH="/opt/aegis/models/$MODEL"
-PIPER_MODEL="/opt/aegis/models/en_GB-vctk-medium.onnx"
-PIPER_JSON="/opt/aegis/models/en_GB-vctk-medium.onnx.json"
+AEGIS_DIR="/opt/aegis"
+MODELS_DIR="$AEGIS_DIR/models"
+LLM_MODEL="$MODELS_DIR/OLMo-2-1124-7B-Instruct-Q4_K_M.gguf"
+QWEN_BASE_DIR="$MODELS_DIR/qwen3-tts-base"
+REF_WAV="$QWEN_BASE_DIR/ref_echo.wav"
+REPO_URL="${AEGIS_REPO:-https://github.com/getxzooted/aegis.git}"
+TMP_DIR="$(mktemp -d /tmp/aegis-update.XXXXXX)"
+HARDENED=0
 
-echo "[*] Temporarily opening firewall for Git/HTTP updates..."
-iptables -P INPUT ACCEPT
-iptables -P OUTPUT ACCEPT
-iptables -P FORWARD ACCEPT
-iptables -F
+# Always clean up temp clone and re-harden on exit if not already hardened
+cleanup_and_harden() {
+    rm -rf "$TMP_DIR"
+    if [[ "$HARDENED" -eq 0 ]]; then
+        echo "[*] Re-applying offline lockdown..."
+        aegis harden || echo "[WARN] aegis harden returned non-zero; inspect iptables!"
+    fi
+}
+trap cleanup_and_harden EXIT
 
-echo "[*] Pulling latest Aegis code from getxzooted/aegis..."
-curl -sSL "https://raw.githubusercontent.com/getxzooted/aegis/main/install.sh" | bash
+echo "[*] Opening minimal outbound egress (DNS + HTTPS only; INPUT stays DROP)..."
+iptables -I INPUT 1 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -I OUTPUT 1 -p udp --dport 53 -j ACCEPT
+iptables -I OUTPUT 1 -p tcp --dport 53 -j ACCEPT
+iptables -I OUTPUT 1 -p tcp --dport 443 -j ACCEPT
 
-echo "[*] Ensuring model files are untouched and permissions are intact..."
-if [[ -f "$MODEL_PATH" ]]; then
-    chown root:aegis "$MODEL_PATH"
-    chmod 0440 "$MODEL_PATH"
-    echo "[+] LLM model preserved: $MODEL_PATH"
+echo "[*] Cloning latest Aegis repo into $TMP_DIR..."
+git clone --depth 1 "$REPO_URL" "$TMP_DIR"
+
+echo "[*] Syncing code files to $AEGIS_DIR (models/ and venvs untouched)..."
+for item in bin config core lib modules env.sh; do
+    if [[ -e "$TMP_DIR/$item" ]]; then
+        rm -rf "$AEGIS_DIR/$item"
+        cp -r "$TMP_DIR/$item" "$AEGIS_DIR/"
+    fi
+done
+
+chmod +x "$AEGIS_DIR/bin/aegis"
+find "$AEGIS_DIR" -type f -name "*.sh" -exec chmod +x {} +
+ln -sf "$AEGIS_DIR/bin/aegis" /usr/local/bin/aegis
+
+echo "[*] Verifying preserved models..."
+if [[ -f "$LLM_MODEL" ]]; then
+    chown root:aegis "$LLM_MODEL"
+    chmod 0440 "$LLM_MODEL"
+    echo "[+] LLM model preserved: $LLM_MODEL"
 else
-    echo "[WARN] Expected LLM model not found at $MODEL_PATH"
+    echo "[WARN] Expected LLM model not found at $LLM_MODEL"
 fi
 
-if [[ -f "$PIPER_MODEL" && -f "$PIPER_JSON" ]]; then
-    echo "[+] Piper VCTK voice model preserved: $PIPER_MODEL"
+if [[ -d "$QWEN_BASE_DIR" && -f "$REF_WAV" ]]; then
+    echo "[+] Qwen3-TTS Base model & ref_echo.wav preserved."
+elif [[ -d "$QWEN_BASE_DIR" ]]; then
+    echo "[WARN] Qwen3-TTS Base found, but $REF_WAV is missing."
 else
-    echo "[WARN] Piper VCTK model not found in /opt/aegis/models/ — run lib/echo/install_tts.sh if needed."
+    echo "[WARN] Qwen3-TTS Base not found at $QWEN_BASE_DIR — run lib/echo/install_qwen3_tts_base.sh if needed."
 fi
 
-echo "[*] Restarting Aegis service (skipping llama.cpp recompile)..."
-systemctl restart aegis 2>/dev/null || true
+echo "[*] Restarting aegis-llm.service..."
+systemctl restart aegis-llm.service
 
-echo "[*] Checking health..."
-sleep 3
-curl -s http://127.0.0.1:8080/health && echo ""
+echo "[*] Waiting for health check..."
+for i in $(seq 1 30); do
+    if curl -sf http://127.0.0.1:8080/health >/dev/null 2>&1; then
+        echo "[+] Server is healthy."
+        break
+    fi
+    sleep 2
+done
 
 echo "[*] Running timed inference smoke test (60s timeout)..."
 TEST_REPLY=$(timeout 60 bash -c 'aegis query "Reply with the single word: OK"' 2>/dev/null || true)
-
 if [[ -z "${TEST_REPLY//[[:space:]]/}" ]]; then
-    echo "[ERR] Smoke test failed or timed out. Skipping 'aegis harden' so network stays up."
+    echo "[ERR] Smoke test failed or timed out."
     exit 1
 fi
 echo "[+] Smoke test passed: $TEST_REPLY"
 
 echo "[*] Re-applying offline lockdown..."
 aegis harden
+HARDENED=1
 
 echo "[*] Verifying locked-down node..."
 aegis verify
