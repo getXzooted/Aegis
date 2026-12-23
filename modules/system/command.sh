@@ -4,8 +4,10 @@
 CMD="${1:-help}"
 shift || true
 
-if [[ -f "$LIB_DIR/$CMD/$CMD.sh" ]]; then
-    source "$LIB_DIR/$CMD/$CMD.sh"
+TARGET_SCRIPT="$LIB_DIR/$CMD/$CMD.sh"
+
+if [[ -f "$TARGET_SCRIPT" ]]; then
+    source "$TARGET_SCRIPT"
     if declare -F "aegis_$CMD" >/dev/null; then
         "aegis_$CMD" "$@"
     fi
