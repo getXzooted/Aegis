@@ -1,4 +1,3 @@
-cat <<'EOF' > /opt/aegis/lib/echo/render_echo.sh
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -50,5 +49,3 @@ ffmpeg -y -loglevel error \
   "$OUT_WAV"
 
 echo "Rendered Echo narration to: $OUT_WAV"
-EOF
-chmod +x /opt/aegis/lib/echo/render_echo.sh
