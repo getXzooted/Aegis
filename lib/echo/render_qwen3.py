@@ -119,3 +119,8 @@ def main() -> None:
     print(
         f"[render_qwen3] Done in {(time.time() - total_start)/60:.1f}m -> {out_path}",
         flush=True,
+        )
+
+
+if __name__ == "__main__":
+    main()
