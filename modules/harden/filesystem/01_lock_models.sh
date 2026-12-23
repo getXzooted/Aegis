@@ -12,6 +12,5 @@ chmod 0640 "$CONFIG_DIR"/*.yml
 
 chown -R root:"$AI_USER" "$MODELS_DIR" "${AEGIS_SYSTEM_RUNTIME_DIR:-/opt/aegis/runtime}"
 chmod 0750 "$MODELS_DIR"
-find "$MODELS_DIR" -type f -name "*.gguf" -exec chmod 0440 {} +
-
+find "$MODELS_DIR" -type f \( -name "*.gguf" -o -name "*.safetensors" -o -name "*.onnx" -o -name "*.pt" -o -name "*.pth" -o -name "*.bin" \) -exec chmod 0440 {} +
 log_success "Models locked read-only (0440) and /opt/aegis write-protected."
