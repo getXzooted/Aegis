@@ -333,6 +333,8 @@ PYEOF
     fi
 done
 
+[[ -n "${SUDO_USER:-}" ]] && chown -R "$SUDO_USER:$SUDO_USER" "$OUT_DIR"
+
 # --- Qwen3-TTS Base Voice Clone (runs as unprivileged user after OLMo exits) ---
 EPISODE_WAV="$OUT_DIR/episode.wav"
 RUN_USER="${SUDO_USER:-$USER}"
@@ -351,5 +353,3 @@ fi
 echo "[+] Clean episode (no spoilers): $EPISODE_MD"
 echo "[+] Full diary (with keytags):   $DIARY_TXT"
 echo "[+] Training dataset (JSONL):    $DATASET_JSONL"
-
-[[ -n "${SUDO_USER:-}" ]] && chown -R "$SUDO_USER:$SUDO_USER" "$OUT_DIR"
