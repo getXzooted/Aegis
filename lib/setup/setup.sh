@@ -4,8 +4,8 @@ set -euo pipefail
 
 [[ $EUID -eq 0 ]] || { echo "[ERR ] Run with: sudo bash $0" >&2; exit 1; }
 
-STAGE_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPO_RAW="${AEGIS_REPO_RAW:-https://raw.githubusercontent.com/getXrooted/aegis/main/install.sh}"
+STAGED_MODEL="${1:-$PWD/$AEGIS_RUNTIME_MODEL_FILE}"
+REPO_RAW="${AEGIS_REPO_RAW:-https://raw.githubusercontent.com/getXzooted/aegis/main/install.sh}"
 
 # 1. Ensure outbound access for bootstrap & llama.cpp build
 iptables -P INPUT ACCEPT
@@ -21,7 +21,6 @@ curl -sSL "$REPO_RAW" | bash
 source /opt/aegis/env.sh
 
 # 3. Verify staged model exists before doing heavy compilation
-STAGED_MODEL="$STAGE_DIR/$AEGIS_RUNTIME_MODEL_FILE"
 if [[ ! -f "$STAGED_MODEL" ]]; then
     log_error "Missing staged model: $STAGED_MODEL"
     exit 1
