@@ -2,92 +2,95 @@
 # LIB: Aegis Model Supply-Chain Gate (aegis scan)
 
 function aegis_scan() {
-    local TARGET=""
-    local ALLOW_PICKLE=0
-    local EXPECTED_HASH=""
-    local QUARANTINE_DIR="${AEGIS_SYSTEM_QUARANTINE_DIR:-/opt/aegis/quarantine}"
-    local MODELS_DIR="${AEGIS_SYSTEM_MODELS_DIR:-/opt/aegis/models}"
-    local AI_USER="${AEGIS_SYSTEM_USER:-aegis}"
-    local MANIFEST="$MODELS_DIR/manifest.sha256"
-    local AUDIT_LOG="/var/log/aegis/scan_audit.log"
+    local target=""
+    local allow_pickle=0
+    local pin_hash=0
+    local expected_hash=""
+    local quarantine_dir="$AEGIS_ROOT/quarantine"
+    local manifest="$AEGIS_SYSTEM_MODELS_DIR/manifest.sha256"
+    local audit_log="$AEGIS_LOG_DIR/scan_audit.log"
 
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --allow-pickle)
-                ALLOW_PICKLE=1
+                allow_pickle=1
+                shift
+                ;;
+            --pin)
+                pin_hash=1
                 shift
                 ;;
             --sha256)
-                EXPECTED_HASH="${2:-}"
+                expected_hash="${2:-}"
                 shift 2
                 ;;
             -h|--help)
-                echo "Usage: sudo aegis scan <model_file> [--allow-pickle] [--sha256 <hash>]"
+                echo "Usage: sudo aegis scan <model_file> [--allow-pickle] [--pin] [--sha256 <hash>]"
                 return 0
                 ;;
             *)
-                TARGET="$1"
+                target="$1"
                 shift
                 ;;
         esac
     done
 
-    if [[ -z "$TARGET" || ! -f "$TARGET" ]]; then
-        log_error "Model file not found: ${TARGET:-<none>}"
+    if [[ -z "$target" || ! -f "$target" ]]; then
+        log_error "Model file not found: ${target:-<none>}"
         return 1
     fi
 
-    mkdir -p "$QUARANTINE_DIR" "$MODELS_DIR" "$(dirname "$AUDIT_LOG")"
+    mkdir -p "$quarantine_dir" "$AEGIS_SYSTEM_MODELS_DIR" "$AEGIS_LOG_DIR"
 
-    local BASENAME EXT ACTUAL_HASH
-    BASENAME="$(basename "$TARGET")"
-    EXT="${BASENAME##*.}"
-    EXT="${EXT,,}"
+    local basename ext actual_hash
+    basename="$(basename "$target")"
+    ext="${basename##*.}"
+    ext="${ext,,}"
 
-    log_step "Aegis Model Scan: $BASENAME"
+    log_step "Aegis Model Scan: $basename"
 
     # 1. Extension allowlist gate
-    case "$EXT" in
+    case "$ext" in
         gguf|safetensors)
-            log_info "Format .$EXT allowed by default."
+            log_info "Format .$ext allowed by default."
             ;;
         pt|pth|bin|pkl)
-            if [[ "$ALLOW_PICKLE" -ne 1 ]]; then
-                log_error "Rejected pickle-based format '.$EXT'. Re-run with --allow-pickle to inspect anyway."
+            if [[ "$allow_pickle" -ne 1 ]]; then
+                log_error "Rejected pickle-based format '.$ext'. Re-run with --allow-pickle to inspect anyway."
                 return 1
             fi
-            log_warning "Pickle format '.$EXT' permitted via --allow-pickle override."
+            log_warning "Pickle format '.$ext' permitted via --allow-pickle override."
             ;;
         *)
-            log_error "Blocked unrecognized model extension: .$EXT"
+            log_error "Blocked unrecognized model extension: .$ext"
             return 1
             ;;
     esac
 
     # 2. SHA-256 pinning check
-    ACTUAL_HASH="$(sha256sum "$TARGET" | awk '{print $1}')"
-    log_info "SHA-256: $ACTUAL_HASH"
+    actual_hash="$(sha256sum "$target" | awk '{print $1}')"
+    log_info "SHA-256: $actual_hash"
 
-    if [[ -z "$EXPECTED_HASH" && -f "$MANIFEST" ]]; then
-        EXPECTED_HASH="$(grep -E "[[:space:]]${BASENAME}$" "$MANIFEST" | awk '{print $1}' | tail -n 1 || true)"
+    if [[ -z "$expected_hash" && -f "$manifest" ]]; then
+        expected_hash="$(grep -E "[[:space:]]${basename}$" "$manifest" | awk '{print $1}' | tail -n 1 || true)"
     fi
 
-    if [[ -n "$EXPECTED_HASH" ]]; then
-        if [[ "${ACTUAL_HASH,,}" != "${EXPECTED_HASH,,}" ]]; then
-            log_error "SHA-256 mismatch! Expected: $EXPECTED_HASH | Got: $ACTUAL_HASH"
+    if [[ -n "$expected_hash" ]]; then
+        if [[ "${actual_hash,,}" != "${expected_hash,,}" ]]; then
+            log_error "SHA-256 mismatch! Expected: $expected_hash | Got: $actual_hash"
             return 1
         fi
         log_success "SHA-256 matches pinned hash."
     else
-        log_warning "No pinned SHA-256 provided or found in $MANIFEST."
+        log_warning "No pinned SHA-256 provided or found in $manifest."
     fi
 
     # 3. Static format scan
-    case "$EXT" in
+    case "$ext" in
         gguf)
             if command -v gguf-radar >/dev/null 2>&1; then
                 log_info "Running gguf-radar static scan..."
-                gguf-radar scan "$TARGET" || { log_error "gguf-radar flagged $BASENAME"; return 1; }
+                gguf-radar scan "$target" || { log_error "gguf-radar flagged $basename"; return 1; }
                 log_success "gguf-radar passed."
             else
                 log_warning "gguf-radar not installed; skipping GGUF header/template scan."
@@ -96,11 +99,11 @@ function aegis_scan() {
         pt|pth|bin|pkl)
             if command -v modelscan >/dev/null 2>&1; then
                 log_info "Running modelscan..."
-                modelscan -p "$TARGET" || { log_error "modelscan flagged $BASENAME"; return 1; }
+                modelscan -p "$target" || { log_error "modelscan flagged $basename"; return 1; }
                 log_success "modelscan passed."
             elif command -v picklescan >/dev/null 2>&1; then
                 log_info "Running picklescan..."
-                picklescan -p "$TARGET" || { log_error "picklescan flagged $BASENAME"; return 1; }
+                picklescan -p "$target" || { log_error "picklescan flagged $basename"; return 1; }
                 log_success "picklescan passed."
             else
                 log_error "No pickle scanner installed (modelscan or picklescan). Refusing to promote."
@@ -109,14 +112,25 @@ function aegis_scan() {
             ;;
     esac
 
-    # 4. Promote read-only into /opt/aegis/models/
-    local DEST="$MODELS_DIR/$BASENAME"
-    if [[ "$(readlink -f "$TARGET")" != "$(readlink -f "$DEST" 2>/dev/null || echo "")" ]]; then
-        mv "$TARGET" "$DEST"
+    # 4. Promote read-only into models directory
+    local dest="$AEGIS_SYSTEM_MODELS_DIR/$basename"
+    if [[ "$(readlink -f "$target")" != "$(readlink -f "$dest" 2>/dev/null || echo "")" ]]; then
+        mv "$target" "$dest"
     fi
-    chown root:"$AI_USER" "$DEST"
-    chmod 0440 "$DEST"
+    chown root:"$AEGIS_SYSTEM_USER" "$dest"
+    chmod 0440 "$dest"
 
-    printf "%s  %s  %s  PASS\n" "$(date -Is)" "$ACTUAL_HASH" "$BASENAME" >> "$AUDIT_LOG"
-    log_success "Promoted $BASENAME -> $DEST (0440, root:$AI_USER)"
+    # 5. Optional --pin into manifest.sha256
+    if [[ "$pin_hash" -eq 1 ]]; then
+        touch "$manifest"
+        grep -vE "[[:space:]]${basename}$" "$manifest" > "${manifest}.tmp" 2>/dev/null || true
+        printf "%s  %s\n" "$actual_hash" "$basename" >> "${manifest}.tmp"
+        mv "${manifest}.tmp" "$manifest"
+        chown root:"$AEGIS_SYSTEM_USER" "$manifest"
+        chmod 0440 "$manifest"
+        log_success "Pinned SHA-256 for $basename in $manifest."
+    fi
+
+    printf "%s  %s  %s  PASS\n" "$(date -Is)" "$actual_hash" "$basename" >> "$audit_log"
+    log_success "Promoted $basename -> $dest (0440, root:$AEGIS_SYSTEM_USER)"
 }
