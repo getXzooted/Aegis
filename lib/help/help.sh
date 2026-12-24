@@ -1,23 +1,25 @@
 #!/bin/bash
-# SHIM: Aegis Help Command
+# LIB: Aegis Help Command (aegis help)
 
 function aegis_help() {
     cat <<EOF
-Aegis Hardened Local AI Sandbox CLI
-Usage: sudo aegis <command>
+Aegis — Hardened, Air-Gapped Local AI Inference Appliance
+
+Usage:
+  aegis <command> [options]
 
 Commands:
-  install    Run OS prep (aegis user, ZRAM, THP, build deps)
-  runtime    Compile llama.cpp (-DLLAMA_CURL=OFF) & deploy systemd unit
-  harden     Apply kernel, fail-closed iptables, and filesystem lockdown
-  verify     Run pass/fail audit of network, process, model perms, and memory
-  scan       Vet & promote model files from quarantine (aegis scan <file>)
-  query      Send a direct prompt to local llama-server
-  echo       Run Echo story/image/TTS pipeline (aegis echo [chapters])
-  desktop    Launch TUI workstation menu
-  update     Temporarily open egress, pull repo update, re-harden
-  benchmark  Run deterministic inference benchmark (aegis benchmark [runs])
-  status     Show service status and RAM headroom
-  help       Show this help menu
+  install             Run full install and build llama.cpp offline
+  prep                Prepare unprivileged user, ZRAM, and THP
+  harden              Apply kernel, filesystem, and fail-closed iptables lockdown
+  verify              Run network, process, and memory audit scorecards
+  status              Display service state, firewall, models, temp, RAM, and ZRAM
+  query "<prompt>"    Send a local prompt to llama-server
+  scan <file> [opts]  Verify and promote a model into read-only storage
+                        --pin           Pin SHA-256 into manifest.sha256
+                        --sha256 <hex>  Verify against an explicit SHA-256 hash
+                        --allow-pickle  Permit .pt/.pth/.bin/.pkl inspection
+  update              Safely open DNS/HTTPS, update Aegis, smoke test, and re-lock
+  help                Show this help message
 EOF
 }
