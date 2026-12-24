@@ -2,9 +2,14 @@
 # RUNTIME 01: Compile llama.cpp from source (ARM64 optimized, CURL stripped)
 
 REPO="${AEGIS_RUNTIME_LLAMA_REPO:-https://github.com/ggml-org/llama.cpp.git}"
-RUNTIME_DIR="${AEGIS_SYSTEM_RUNTIME_DIR:-/opt/aegis/runtime}"
+RUNTIME_DIR="${AEGIS_SYSTEM_RUNTIME_DIR:-$AEGIS_ROOT/runtime}"
+AI_USER="${AEGIS_SYSTEM_USER:-aegis}"
 BUILD_TMP="$(mktemp -d /tmp/aegis-llama-build.XXXXXX)"
 trap 'rm -rf "$BUILD_TMP"' RETURN
+
+for cmd in git cmake; do
+    command -v "$cmd" >/dev/null 2>&1 || { log_error "Missing required build tool: $cmd"; return 1; }
+done
 
 log_info "Cloning llama.cpp into $BUILD_TMP..."
 git clone --depth 1 "$REPO" "$BUILD_TMP/src"
@@ -20,9 +25,13 @@ cmake -S "$BUILD_TMP/src" -B "$BUILD_TMP/build" \
 
 cmake --build "$BUILD_TMP/build" --config Release --target llama-server llama-cli -j"$(nproc)"
 
-install -m 0750 -o root -g "${AEGIS_SYSTEM_USER:-aegis}" \
-    "$BUILD_TMP/build/bin/llama-server" "$RUNTIME_DIR/bin/llama-server"
-install -m 0750 -o root -g "${AEGIS_SYSTEM_USER:-aegis}" \
-    "$BUILD_TMP/build/bin/llama-cli" "$RUNTIME_DIR/bin/llama-cli"
+for bin in llama-server llama-cli; do
+    if [[ ! -f "$BUILD_TMP/build/bin/$bin" ]]; then
+        log_error "Expected compiled binary missing: $BUILD_TMP/build/bin/$bin"
+        return 1
+    fi
+    install -m 0750 -o root -g "$AI_USER" \
+        "$BUILD_TMP/build/bin/$bin" "$RUNTIME_DIR/bin/$bin"
+done
 
 log_success "Offline llama-server & llama-cli installed to $RUNTIME_DIR/bin"
