@@ -5,7 +5,17 @@ if [[ "${AEGIS_NETWORK_OFFLINE_LOCKDOWN:-true}" == "true" && "${AEGIS_HARDENING_
     iptables -P INPUT DROP
     iptables -P FORWARD DROP
     iptables -P OUTPUT DROP
-    netfilter-persistent save >/dev/null 2>&1 || true
+
+    if command -v ip6tables >/dev/null 2>&1; then
+        ip6tables -P INPUT DROP
+        ip6tables -P FORWARD DROP
+        ip6tables -P OUTPUT DROP
+    fi
+
+    if command -v netfilter-persistent >/dev/null 2>&1; then
+        netfilter-persistent save >/dev/null 2>&1 || log_warning "netfilter-persistent save returned non-zero."
+    fi
+
     log_success "Fail-closed offline firewall policy active (INPUT/FORWARD/OUTPUT = DROP)."
 else
     log_warning "Offline lockdown disabled in config; leaving default policies untouched."
