@@ -12,7 +12,7 @@ shift || true
 TARGET_SCRIPT="$LIB_DIR/$CMD/$CMD.sh"
 
 if [[ -f "$TARGET_SCRIPT" ]]; then
-    source "$TARGET_SCRIPT"
+    source "$TARGET_SCRIPT" "@"
     if declare -F "aegis_$CMD" >/dev/null; then
         "aegis_$CMD" "$@"
     else
