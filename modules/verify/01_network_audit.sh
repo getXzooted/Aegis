@@ -27,9 +27,12 @@ else
     PASS=$((PASS + 1))
 fi
 
-if ss -tlnp | grep -qE "llama-server|:${AEGIS_RUNTIME_BIND_PORT:-8080}"; then
-    log_success "[PASS] llama-server listening on localhost port ${AEGIS_RUNTIME_BIND_PORT:-8080}"
+if ss -tlnp | grep -qE "127\.0\.0\.1:${AEGIS_RUNTIME_BIND_PORT}\b"; then
+    log_success "[PASS] llama-server bound strictly to 127.0.0.1:${AEGIS_RUNTIME_BIND_PORT}"
     PASS=$((PASS + 1))
+elif ss -tlnp | grep -qE "llama-server|:${AEGIS_RUNTIME_BIND_PORT}\b"; then
+    log_error "[FAIL] llama-server exposed beyond loopback on port ${AEGIS_RUNTIME_BIND_PORT}!"
+    FAIL=$((FAIL + 1))
 else
     log_warning "[WARN] llama-server not currently listening"
 fi
