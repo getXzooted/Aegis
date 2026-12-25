@@ -8,12 +8,11 @@ WAS_LOCKED=0
 iptables -S OUTPUT 2>/dev/null | grep -q "^-P OUTPUT DROP$" && WAS_LOCKED=1
 HARDENED=0
 STAGED_MODEL="${1:-$PWD/$AEGIS_RUNTIME_MODEL_FILE}"
-REPO_RAW="${AEGIS_REPO_RAW:-https://raw.githubusercontent.com/getXzooted/aegis/main/install.sh}"
 
 cleanup_and_harden() {
     local rc=$?
     if [[ "$rc" -ne 0 && "$HARDENED" -eq 0 && "$WAS_LOCKED" -eq 1 ]] && command -v aegis >/dev/null 2>&1; then
-        echo "[WARN] Setup exited early (code $rc). Re-applying offline lockdown..." >&2
+        echo "[WARN] Install exited early (code $rc). Re-applying offline lockdown..." >&2
         aegis harden || echo "[ERR ] Failed to re-apply 'aegis harden'; check iptables!" >&2
     fi
 }
@@ -25,32 +24,25 @@ iptables -P OUTPUT ACCEPT
 iptables -P FORWARD ACCEPT
 iptables -F
 
-# 2. Bootstrap Aegis runtime files into /opt/aegis
-echo "[*] Bootstrapping Aegis..."
-curl -sSL "$REPO_RAW" | bash
-
-# Load centralized config (env.sh + config/aegis.yml)
-# source /opt/aegis/env.sh
-
-# 3. Verify staged model exists before doing heavy compilation
+# 2. Verify staged model exists before doing heavy compilation
 if [[ ! -f "$STAGED_MODEL" ]]; then
     log_error "Missing staged model: $STAGED_MODEL"
     exit 1
 fi
 
-# 4. Run OS prep (unprivileged user, ZRAM, THP)
+# 3. Run OS prep (unprivileged user, ZRAM, THP)
 log_step "Running OS prep..."
 aegis prep
 
-# 5. Scan, verify, promote (0440), and pin model SHA-256 into manifest
+# 4. Scan, verify, promote (0440), and pin model SHA-256 into manifest
 log_step "Scanning & pinning model: $AEGIS_RUNTIME_MODEL_FILE"
 aegis scan "$STAGED_MODEL" --pin
 
-# 6. Compile llama.cpp offline (-DLLAMA_CURL=OFF) and deploy hardened systemd unit
+# 5. Compile llama.cpp offline (-DLLAMA_CURL=OFF) and deploy hardened systemd unit
 log_step "Compiling llama.cpp and deploying service..."
 aegis runtime
 
-# 7. Wait for health endpoint
+# 6. Wait for health endpoint
 HEALTH_URL="http://${AEGIS_RUNTIME_BIND_HOST}:${AEGIS_RUNTIME_BIND_PORT}/health"
 log_info "Waiting for $HEALTH_URL..."
 healthy=0
@@ -68,7 +60,7 @@ if [[ "$healthy" -ne 1 ]]; then
     exit 1
 fi
 
-# 8. Timed inference smoke test (minimal 8-token greedy check)
+# 7. Timed inference smoke test (minimal 8-token greedy check)
 log_info "Running inference smoke test (180s timeout)..."
 test_reply="$(curl -sf --max-time 180 -X POST "http://${AEGIS_RUNTIME_BIND_HOST}:${AEGIS_RUNTIME_BIND_PORT}/completion" \
     -H "Content-Type: application/json" \
@@ -82,7 +74,7 @@ fi
 
 log_success "Smoke test passed: $test_reply"
 
-# 9. Apply fail-closed offline lockdown & verify
+# 8. Apply fail-closed offline lockdown & verify
 log_step "Applying offline lockdown..."
 aegis harden
 HARDENED=1
