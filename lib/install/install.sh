@@ -42,7 +42,17 @@ aegis scan "$STAGED_MODEL" --pin
 log_step "Compiling llama.cpp and deploying service..."
 aegis runtime
 
-# 6. Wait for health endpoint
+# 6. Apply fail-closed offline lockdown & verify
+log_step "Applying offline lockdown..."
+aegis harden
+HARDENED=1
+
+log_step "Verifying locked-down node..."
+aegis verify
+
+log_success "Aegis install complete and locked down!"
+
+# 7. Wait for health endpoint
 HEALTH_URL="http://${AEGIS_RUNTIME_BIND_HOST}:${AEGIS_RUNTIME_BIND_PORT}/health"
 log_info "Waiting for $HEALTH_URL..."
 healthy=0
@@ -60,7 +70,8 @@ if [[ "$healthy" -ne 1 ]]; then
     exit 1
 fi
 
-# 7. Timed inference smoke test (minimal 8-token greedy check)
+
+# 8. Timed inference smoke test (minimal 8-token greedy check)
 log_info "Running inference smoke test (180s timeout)..."
 test_reply="$(curl -sf --max-time 180 -X POST "http://${AEGIS_RUNTIME_BIND_HOST}:${AEGIS_RUNTIME_BIND_PORT}/completion" \
     -H "Content-Type: application/json" \
@@ -74,12 +85,3 @@ fi
 
 log_success "Smoke test passed: $test_reply"
 
-# 8. Apply fail-closed offline lockdown & verify
-log_step "Applying offline lockdown..."
-aegis harden
-HARDENED=1
-
-log_step "Verifying locked-down node..."
-aegis verify
-
-log_success "Aegis install complete and locked down!"
