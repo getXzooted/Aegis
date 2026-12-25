@@ -7,6 +7,11 @@ AI_USER="${AEGIS_SYSTEM_USER:-aegis}"
 BUILD_TMP="$(mktemp -d /tmp/aegis-llama-build.XXXXXX)"
 trap 'rm -rf "$BUILD_TMP"' RETURN
 
+if [[ -x "$RUNTIME_DIR/bin/llama-server" && -x "$RUNTIME_DIR/bin/llama-cli" && "${AEGIS_FORCE_REBUILD:-0}" != "1" ]]; then
+    log_info "llama-server & llama-cli already compiled in $RUNTIME_DIR/bin (set AEGIS_FORCE_REBUILD=1 to rebuild)."
+    return 0
+fi
+
 for cmd in git cmake; do
     command -v "$cmd" >/dev/null 2>&1 || { log_error "Missing required build tool: $cmd"; return 1; }
 done
