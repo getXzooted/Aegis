@@ -40,7 +40,7 @@ fi
 
 # 4. Run OS prep (unprivileged user, ZRAM, THP)
 log_step "Running OS prep..."
-aegis install
+aegis prep
 
 # 5. Scan, verify, promote (0440), and pin model SHA-256 into manifest
 log_step "Scanning & pinning model: $AEGIS_RUNTIME_MODEL_FILE"
