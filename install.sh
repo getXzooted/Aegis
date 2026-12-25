@@ -38,9 +38,9 @@ MODEL_FILE="$(/usr/local/bin/yq e '.runtime.model_file // ""' "$INSTALL_DIR/conf
 
 if [[ -n "$MODEL_FILE" && -f "$PWD/$MODEL_FILE" ]]; then
     echo "[INFO] Found staged model in $PWD/$MODEL_FILE — starting full setup..."
-    aegis setup "$PWD/$MODEL_FILE"
+    aegis install "$PWD/$MODEL_FILE"
 else
     echo "[ OK ] Aegis installed cleanly to $INSTALL_DIR."
-    echo "[INFO] Next step: cd into the folder with $MODEL_FILE and run: sudo aegis setup"
-    echo "[INFO] Or pass the path directly: sudo aegis setup /path/to/${MODEL_FILE:-model.gguf}"
+    echo "[INFO] Next step: cd into the folder with $MODEL_FILE and run: sudo aegis install"
+    echo "[INFO] Or pass the path directly: sudo aegis install /path/to/${MODEL_FILE:-model.gguf}"
 fi

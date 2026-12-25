@@ -16,20 +16,20 @@ curl -sSL https://raw.githubusercontent.com/getxzooted/aegis/main/install.sh | s
 ### 2. Full Setup
 Change into the directory holding your staged `.gguf` file (for example, a USB drive) and run:
 ```bash
-sudo aegis setup
+sudo aegis install
 ```
 Or pass a model path explicitly:
 ```bash
-sudo aegis setup /path/to/model.gguf
+sudo aegis install /path/to/model.gguf
 ```
 
-`aegis setup` runs OS prep (`aegis install`), scans and pins the model (`aegis scan --pin`), compiles `llama.cpp` and deploys the service (`aegis runtime`), waits for `/health`, executes a 60-second inference smoke test, locks down the host (`aegis harden`), and verifies the node (`aegis verify`).
+`aegis install` runs OS prep (`aegis install`), scans and pins the model (`aegis scan --pin`), compiles `llama.cpp` and deploys the service (`aegis runtime`), waits for `/health`, executes a 60-second inference smoke test, locks down the host (`aegis harden`), and verifies the node (`aegis verify`).
 
 ## CLI Commands
 
 | Command | Description |
 | :--- | :--- |
-| `sudo aegis setup [file]` | End-to-end install: prep, scan/pin, build, smoke test, harden, and verify |
+| `sudo aegis install [file]` | End-to-end install: prep, scan/pin, build, smoke test, harden, and verify |
 | `sudo aegis install` | Create the `aegis` service user, configure ZRAM, and tune Transparent Huge Pages |
 | `sudo aegis runtime` | Build `llama.cpp` offline (`-DLLAMA_CURL=OFF`) and deploy `aegis-llm.service` |
 | `sudo aegis scan <file> [opts]` | Inspect and promote a model to read-only storage (`0440`, `root:aegis`) |
