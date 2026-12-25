@@ -9,16 +9,26 @@ Usage:
   aegis <command> [options]
 
 Commands:
-  install             Run full install and build llama.cpp offline
+  install [model]     Run single-pass install (prep, scan, build, test, harden, verify)
   prep                Prepare unprivileged user, ZRAM, and THP
+  runtime             Compile llama.cpp offline (-DLLAMA_CURL=OFF) and deploy service
   harden              Apply kernel, filesystem, and fail-closed iptables lockdown
   verify              Run network, process, and memory audit scorecards
   status              Display service state, firewall, models, temp, RAM, and ZRAM
+  desktop             Launch interactive TUI workstation console
   query "<prompt>"    Send a local prompt to llama-server
-  scan <file> [opts]  Verify and promote a model into read-only storage
+  benchmark [runs]    Run deterministic tok/s, latency, and thermal drift sweep
+  echo [chapters]     Generate offline Echo story chapters, images, and TTS audio
+                        --tune          Benchmark safe max_tokens & thermal limits
+                        --no-images     Skip Stable Diffusion chapter artwork
+                        --no-tts        Skip audio narration rendering
+                        --install-sd    Install stable-diffusion.cpp & sd_turbo
+                        --install-tts   Install Piper TTS voice engine
+  scan <file> [opts]  Verify and promote a model into read-only storage (0440)
                         --pin           Pin SHA-256 into manifest.sha256
                         --sha256 <hex>  Verify against an explicit SHA-256 hash
                         --allow-pickle  Permit .pt/.pth/.bin/.pkl inspection
+                        --move          Move file instead of copying (default: copy)
   model list          List model YAML profiles in config/ and install status
   model use <profile> Switch active aegis.yml to a model profile and restart
   update              Safely open DNS/HTTPS, update Aegis, smoke test, and re-lock
