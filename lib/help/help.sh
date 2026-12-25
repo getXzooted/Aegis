@@ -19,6 +19,8 @@ Commands:
                         --pin           Pin SHA-256 into manifest.sha256
                         --sha256 <hex>  Verify against an explicit SHA-256 hash
                         --allow-pickle  Permit .pt/.pth/.bin/.pkl inspection
+  model list          List model YAML profiles in config/ and install status
+  model use <profile> Switch active aegis.yml to a model profile and restart
   update              Safely open DNS/HTTPS, update Aegis, smoke test, and re-lock
   help                Show this help message
 EOF
