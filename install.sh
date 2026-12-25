@@ -17,7 +17,7 @@ if iptables -S OUTPUT 2>/dev/null | grep -q "^-P OUTPUT DROP$"; then
     exit 1
 fi
 
-command -v git >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq git curl; }
+command -v git >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq git curl zram-tools; }
 
 echo "[INFO] Cloning Aegis from $REPO_URL..."
 git clone --depth 1 "$REPO_URL" "$TMP_DIR"
