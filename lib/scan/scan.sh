@@ -6,6 +6,7 @@ function aegis_scan() {
     local allow_pickle=0
     local pin_hash=0
     local expected_hash=""
+    local move_mode=0
     local quarantine_dir="$AEGIS_ROOT/quarantine"
     local manifest="$AEGIS_SYSTEM_MODELS_DIR/manifest.sha256"
     local audit_log="$AEGIS_LOG_DIR/scan_audit.log"
@@ -23,6 +24,10 @@ function aegis_scan() {
             --sha256)
                 expected_hash="${2:-}"
                 shift 2
+                ;;
+            --move)
+                move_mode=1
+                shift
                 ;;
             -h|--help)
                 echo "Usage: sudo aegis scan <model_file> [--allow-pickle] [--pin] [--sha256 <hash>]"
@@ -115,7 +120,11 @@ function aegis_scan() {
     # 4. Promote read-only into models directory
     local dest="$AEGIS_SYSTEM_MODELS_DIR/$basename"
     if [[ "$(readlink -f "$target")" != "$(readlink -f "$dest" 2>/dev/null || echo "")" ]]; then
-        mv "$target" "$dest"
+        if [[ "$move_mode" -eq 1 ]]; then
+            mv "$target" "$dest"
+        else
+            cp "$target" "$dest"
+        fi
     fi
     chown root:"$AEGIS_SYSTEM_USER" "$dest"
     chmod 0440 "$dest"
