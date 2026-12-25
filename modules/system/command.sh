@@ -15,9 +15,6 @@ if [[ -f "$TARGET_SCRIPT" ]]; then
     source "$TARGET_SCRIPT" "$@"
     if declare -F "aegis_$CMD" >/dev/null; then
         "aegis_$CMD" "$@"
-    else
-        log_error "Command script '$TARGET_SCRIPT' does not define function 'aegis_$CMD'."
-        exit 1
     fi
 else
     log_error "Aegis: '$CMD' is not a valid command."
