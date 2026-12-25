@@ -1,5 +1,7 @@
 # Aegis
 
+Required Notice: Copyright 2026 Josh Logan (https://github.com/getxzooted)
+
 Hardened, air-gapped local LLM inference appliance for Raspberry Pi (ARM64).
 
 Aegis compiles `llama.cpp` from source with network support disabled (`-DLLAMA_CURL=OFF`), runs inference under an unprivileged systemd sandbox bound strictly to `127.0.0.1`, locks model weights read-only (`0440`), and enforces default-`DROP` firewall policies on `INPUT`, `FORWARD`, and `OUTPUT` (IPv4 and IPv6).
@@ -61,4 +63,4 @@ All paths and runtime parameters are centralized—modules do not carry inline d
 
 ## License
 
-MIT — see `LICENSE`.
+PolyForm Noncommercial 1.0.0 — see LICENSE
