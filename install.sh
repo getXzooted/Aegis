@@ -12,6 +12,11 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
+if iptables -S OUTPUT 2>/dev/null | grep -q "^-P OUTPUT DROP$"; then
+    echo "[ERR ] Node is already hardened (OUTPUT=DROP). Use 'sudo aegis update' instead." >&2
+    exit 1
+fi
+
 command -v git >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq git curl; }
 
 echo "[INFO] Cloning Aegis from $REPO_URL..."
@@ -29,4 +34,13 @@ ln -sf "$INSTALL_DIR/bin/aegis" /usr/local/bin/aegis
 
 echo "[INFO] Handing off to Aegis bootstrap engine..."
 AEGIS_ROOT="$INSTALL_DIR" bash "$INSTALL_DIR/modules/install/bootstrap.sh"
-echo "[ OK ] Aegis installed cleanly to $INSTALL_DIR. Temp files purged."
+MODEL_FILE="$(/usr/local/bin/yq e '.runtime.model_file // ""' "$INSTALL_DIR/config/aegis.yml" 2>/dev/null || true)"
+
+if [[ -n "$MODEL_FILE" && -f "$PWD/$MODEL_FILE" ]]; then
+    echo "[INFO] Found staged model in $PWD/$MODEL_FILE — starting full setup..."
+    aegis setup "$PWD/$MODEL_FILE"
+else
+    echo "[ OK ] Aegis installed cleanly to $INSTALL_DIR."
+    echo "[INFO] Next step: cd into the folder with $MODEL_FILE and run: sudo aegis setup"
+    echo "[INFO] Or pass the path directly: sudo aegis setup /path/to/${MODEL_FILE:-model.gguf}"
+fi
