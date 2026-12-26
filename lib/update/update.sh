@@ -1,11 +1,36 @@
 #!/bin/bash
-# LIB: Aegis Safe Online Update Command (aegis update)
+# LIB: Aegis Safe Online Update Command (aegis update [tag | --experimental|-e])
 
 function aegis_update() {
     if [[ $EUID -ne 0 ]]; then
-        log_error "Run with: sudo aegis update"
+        log_error "Run with: sudo aegis update [tag | --experimental|-e]"
         return 1
     fi
+
+    local target_ref=""
+    local experimental=0
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -e|--experimental)
+                experimental=1
+                shift
+                ;;
+            -h|--help)
+                cat <<'EOF'
+Usage:
+  sudo aegis update                Update to latest release tag
+  sudo aegis update <tag>          Update/pin to a specific release tag (e.g. Aegis_v1.0.0)
+  sudo aegis update -e|--experimental  Pull bleeding-edge main branch
+EOF
+                return 0
+                ;;
+            *)
+                target_ref="$1"
+                shift
+                ;;
+        esac
+    done
 
     local tmp_dir hardened health_url test_reply
     tmp_dir="$(mktemp -d /tmp/aegis-update.XXXXXX)"
@@ -27,12 +52,28 @@ function aegis_update() {
     iptables -I OUTPUT 1 -p tcp --dport 53 -j ACCEPT
     iptables -I OUTPUT 1 -p tcp --dport 443 -j ACCEPT
 
-    log_info "Cloning latest Aegis repo from $AEGIS_REPO..."
-    git clone --depth 1 "$AEGIS_REPO" "$tmp_dir"
+    if [[ "$experimental" -eq 1 ]]; then
+        log_info "Cloning experimental main branch from $AEGIS_REPO..."
+        git clone --depth 1 --branch main "$AEGIS_REPO" "$tmp_dir"
+    elif [[ -n "$target_ref" ]]; then
+        log_info "Cloning specific release '$target_ref' from $AEGIS_REPO..."
+        git clone --depth 1 --branch "$target_ref" "$AEGIS_REPO" "$tmp_dir"
+    else
+        log_info "Fetching latest release tag from $AEGIS_REPO..."
+        local latest_tag
+        latest_tag="$(git ls-remote --tags --refs --sort='v:refname' "$AEGIS_REPO" \
+            | awk -F/ '{print $NF}' | tail -n 1)"
+        if [[ -z "$latest_tag" ]]; then
+            log_error "No release tags found at $AEGIS_REPO (use --experimental to pull main)."
+            return 1
+        fi
+        log_info "Cloning latest release tag '$latest_tag'..."
+        git clone --depth 1 --branch "$latest_tag" "$AEGIS_REPO" "$tmp_dir"
+    fi
 
     log_info "Syncing code files to $AEGIS_ROOT (models/ and runtime/ untouched)..."
     local item
-    for item in bin config core lib modules env.sh; do
+    for item in bin config core lib modules policies env.sh; do
         if [[ -e "$tmp_dir/$item" ]]; then
             rm -rf "$AEGIS_ROOT/$item"
             cp -r "$tmp_dir/$item" "$AEGIS_ROOT/"
