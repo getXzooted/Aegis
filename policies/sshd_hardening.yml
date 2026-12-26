@@ -1,0 +1,13 @@
+name: sshd_hardening
+description: Flag weak SSH daemon settings
+default_target: /etc/ssh/sshd_config
+temp: 0.0
+max_tokens: 512
+task: |
+  Audit this sshd_config for insecure authentication or exposure settings.
+  Flag only active (uncommented) lines enabling: PermitRootLogin yes, PasswordAuthentication yes, PermitEmptyPasswords yes, X11Forwarding yes, or ListenAddress 0.0.0.0.
+rules:
+  - Ignore commented lines starting with "#".
+  - Do NOT invent settings that are not present in the file.
+  - Do NOT repeat the DATA block in your output.
+pass_output: "No issues found."

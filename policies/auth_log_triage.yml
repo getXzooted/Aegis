@@ -1,0 +1,13 @@
+name: auth_log_triage
+description: Summarize failed logins, brute-force patterns, and sudo escalations
+default_target: /var/log/auth.log
+temp: 0.1
+max_tokens: 512
+task: |
+  Summarize any suspicious authentication activity in these log lines.
+  Focus strictly on: repeated failed password/publickey attempts, invalid user probes, or unexpected sudo/root sessions.
+rules:
+  - Cite the exact line number and source IP or username if present.
+  - Ignore routine cron or systemd-logind session open/close noise.
+  - Do NOT repeat the DATA block in your output.
+pass_output: "No issues found."

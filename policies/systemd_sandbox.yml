@@ -1,0 +1,13 @@
+name: systemd_sandbox
+description: Verify systemd service sandboxing directives
+default_target: /etc/systemd/system/aegis-llm.service
+temp: 0.0
+max_tokens: 512
+task: |
+  Check this systemd unit file for missing or weak hardening directives.
+  Verify presence of: NoNewPrivileges=yes, ProtectSystem=strict, PrivateTmp=yes, and MemoryDenyWriteExecute=yes (or note if absent).
+rules:
+  - Report only directives that are explicitly missing or set to permissive values (no/false/full/off).
+  - Do NOT flag User=aegis or Group=aegis; dedicated non-login service users are expected.
+  - Do NOT repeat the DATA block in your output.
+pass_output: "No issues found."

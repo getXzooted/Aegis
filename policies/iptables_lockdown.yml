@@ -1,0 +1,13 @@
+name: iptables_lockdown
+description: Verify fail-closed iptables rules without false-positive loopback warnings
+default_target: /etc/iptables/rules.v4
+temp: 0.0
+max_tokens: 512
+task: |
+  Review this iptables ruleset for genuine external exposure or missing default drops.
+rules:
+  - Chain policies ":INPUT DROP", ":FORWARD DROP", and ":OUTPUT DROP" already drop unmatched traffic by default; do NOT report them as missing drops.
+  - Loopback rules ("-i lo -j ACCEPT" or "-o lo -j ACCEPT") are local-only and expected on hardened hosts; do NOT flag them as external exposure.
+  - ESTABLISHED,RELATED conntrack rules are standard state tracking; do NOT flag them.
+  - Do NOT repeat the DATA block in your output.
+pass_output: "No issues found."
