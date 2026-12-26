@@ -24,7 +24,7 @@ git clone --depth 1 "$REPO_URL" "$TMP_DIR"
 
 echo "[INFO] Deploying runtime files to $INSTALL_DIR..."
 mkdir -p "$INSTALL_DIR"
-for item in bin config core lib modules env.sh; do
+for item in bin config core lib modules policies env.sh; do
     [[ -e "$TMP_DIR/$item" ]] && cp -r "$TMP_DIR/$item" "$INSTALL_DIR/"
 done
 
