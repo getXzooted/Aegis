@@ -17,6 +17,7 @@ Commands:
   status              Display service state, firewall, models, temp, RAM, and ZRAM
   desktop             Launch interactive TUI workstation console
   query "<prompt>"    Send a local prompt to llama-server
+  feed <file> "<prompt>"   Analyze a file or piped stdin with a prompt
   benchmark [runs]    Run deterministic tok/s, latency, and thermal drift sweep
   echo [chapters]     Generate offline Echo story chapters, images, and TTS audio
                         --tune          Benchmark safe max_tokens & thermal limits
