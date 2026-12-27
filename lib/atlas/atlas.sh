@@ -398,7 +398,12 @@ aegis_atlas() {
             mv "$job_tmp" "$job_final"
             log_success "[atlas] Queued job: ${id}.json (tool=$tool)"
             ;;
-        run-once)
+        install)
+            # shellcheck source=/dev/null
+            source "$LIB_DIR/atlas/install.sh"
+            _atlas_install
+            ;;
+        run)
             _atlas_run_triggers
             local count=0 job
             while true; do
@@ -410,10 +415,10 @@ aegis_atlas() {
             done
             log_info "[atlas] Drain complete: processed $count job(s)."
             ;;
-        loop)
-            _atlas_run_triggers
+        start)
             log_step "[atlas] Starting continuous worker loop (poll=${ATLAS_POLL}s)..."
             while true; do
+                _atlas_run_triggers
                 local job
                 job="$(find "$ATLAS_QUEUE" -maxdepth 1 -name '*.json' | sort | head -n 1 || true)"
                 if [[ -n "$job" ]]; then
@@ -422,6 +427,14 @@ aegis_atlas() {
                     sleep "$ATLAS_POLL"
                 fi
             done
+            ;;
+        stop)
+            if systemctl is-active --quiet aegis-atlas.service; then
+                systemctl stop aegis-atlas.service
+                log_success "[atlas] Stopped aegis-atlas.service"
+            else
+                log_info "[atlas] aegis-atlas.service is not running."
+            fi
             ;;
         list)
             local dir_name dir_path
