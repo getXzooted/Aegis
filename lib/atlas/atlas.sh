@@ -483,8 +483,9 @@ Commands:
   add [tool] [arg1] [arg2]    Enqueue a job (default tool from config/atlas.yml)
   list                        List completed and failed jobs
   show <job_id|latest>        Display details and output for a job
-  run-once                    Drain all currently queued jobs, then exit
-  loop                        Run triggers and drain queue continuously (systemd)
+  run                         Drain all currently queued jobs, then exit
+  start                       Run triggers and drain queue continuously (systemd)
+  stop                        Stop aegis-atlas.service if running
 EOF
             ;;
     esac
