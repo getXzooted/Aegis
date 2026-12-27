@@ -206,8 +206,8 @@ aegis_atlas() {
             done
             ;;
         add)
-            local tool="$ATLAS_DEFAULT_TOOL" arg1="" arg2=""
-            if [[ $# -ge 2 && -f "$ATLAS_TOOLS_DIR/$1/$1.sh" ]]; then
+            local tool="$ATLAS_DEFAULT_TOOL" arg1="" arg2="" matched_tool=0
+            if [[ $# -ge 1 && -f "$ATLAS_TOOLS_DIR/$1/$1.sh" ]]; then
                 tool="$1"; arg1="${2:-}"; arg2="${3:-}"; matched_tool=1
             else
                 arg1="${1:-}"
@@ -237,6 +237,7 @@ aegis_atlas() {
             log_info "[atlas] Drain complete: processed $count job(s)."
             ;;
         loop)
+            _atlas_run_triggers
             log_step "[atlas] Starting continuous worker loop (poll=${ATLAS_POLL}s)..."
             while true; do
                 local job
@@ -289,11 +290,13 @@ aegis_atlas() {
 Usage: aegis atlas <command>
 
 Commands:
-  status                    Show queue/running/done/failed counts + CPU temp
-  tools                     List registered tools in lib/atlas/tools/
-  add [tool] <arg1> [arg2]  Enqueue a job (default tool from config/atlas.yml)
-  run-once                  Drain all currently queued jobs, then exit
-  loop                      Run continuously (for systemd service)
+  status                      Show queue/running/done/failed counts + CPU temp
+  tools                       List registered tools in lib/atlas/tools/
+  add [tool] [arg1] [arg2]    Enqueue a job (default tool from config/atlas.yml)
+  list                        List completed and failed jobs
+  show <job_id|latest>        Display details and output for a job
+  run-once                    Drain all currently queued jobs, then exit
+  loop                        Run triggers and drain queue continuously (systemd)
 EOF
             ;;
     esac
