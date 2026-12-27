@@ -76,9 +76,9 @@ _atlas_exec_job() {
             jq --arg out "$(cat "$out_file")" --arg ts "$(date -Is)" \
                 '.status = "done" | .completed_at = $ts | .output = $out' \
                 "$running_file" > "$ATLAS_DONE/$name"
-            rm -f "$running_file" "$out_file"
             log_success "[atlas] Job done: $name"
             [[ "${ATLAS_VERBOSE:-0}" -eq 1 ]] && cat "$out_file"
+            rm -f "$running_file" "$out_file"
         else
             jq --arg out "$(cat "$out_file")" --arg ts "$(date -Is)" \
                 '.status = "failed" | .completed_at = $ts | .error = $out' \
@@ -114,12 +114,12 @@ aegis_atlas() {
         add)
             local tool="$ATLAS_DEFAULT_TOOL" arg1="" arg2=""
             if [[ $# -ge 2 && -f "$ATLAS_TOOLS_DIR/$1/$1.sh" ]]; then
-                tool="$1"; arg1="${2:-}"; arg2="${3:-}"
+                tool="$1"; arg1="${2:-}"; arg2="${3:-}"; matched_tool=1
             else
                 arg1="${1:-}"
             fi
-            if [[ -z "$arg1" ]]; then
-                log_error "Usage: aegis atlas add [tool] \"<arg1>\" [\"<arg2>\"]"
+            if (( matched_tool == 0 )) && [[ -z "$arg1" ]]; then
+                log_error "Usage: aegis atlas add [tool] [\"<arg1>\"] [\"<arg2>\"]"
                 return 1
             fi
             local id job_tmp job_final
