@@ -5,6 +5,7 @@ atlas:
   done_dir: /var/lib/aegis/atlas/done
   failed_dir: /var/lib/aegis/atlas/failed
   state_file: /var/lib/aegis/atlas/state.json
+  hyperion_staging_dir: /var/lib/aegis/staging/hyperion
   poll_sec: 5
   max_temp_c: 78
   cooldown_sec: 45
