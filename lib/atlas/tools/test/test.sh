@@ -12,7 +12,7 @@ atlas_tool_test() {
     aegis atlas status
     # Triggers fire first (periodic_audit -> open_ports, config_watch -> baseline hash),
     # then queue drains and any policy fail chains depth=1 follow-ups
-    aegis atlas run-once
+    aegis atlas run
     aegis atlas status
     aegis atlas list
     aegis atlas show latest
