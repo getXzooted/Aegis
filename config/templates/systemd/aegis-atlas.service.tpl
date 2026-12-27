@@ -1,6 +1,3 @@
-mkdir -p config/templates/systemd
-
-cat <<'EOF' > config/templates/systemd/aegis-atlas.service.tpl
 [Unit]
 Description=Aegis Atlas Autonomous Security Audit Engine
 After=network.target aegis-llm.service
@@ -20,4 +17,3 @@ PrivateTmp=true
 
 [Install]
 WantedBy=multi-user.target
-EOF

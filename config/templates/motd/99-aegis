@@ -1,6 +1,3 @@
-mkdir -p config/templates/motd
-
-cat <<'EOF' > config/templates/motd/99-aegis
 #!/usr/bin/env bash
 STATE_FILE="/var/lib/aegis/atlas/state.json"
 [[ -r "$STATE_FILE" ]] || exit 0
@@ -15,6 +12,3 @@ else
     echo " AEGIS ATLAS: HEALTHY"
 fi
 echo "----------------------------------------"
-EOF
-
-chmod +x config/templates/motd/99-aegis
