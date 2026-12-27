@@ -57,12 +57,13 @@ EOF
         return 1
     fi
 
-    local TEMP MAX_TOK TASK PASS_OUT DEFAULT_TARGET RULES PROMPT
+    local TEMP MAX_TOK TASK PASS_OUT DEFAULT_TARGET SOURCE_CMD RULES PROMPT
     TEMP="$(yq -r '.temp // 0.0' "$POLICY_FILE")"
     MAX_TOK="$(yq -r '.max_tokens // 512' "$POLICY_FILE")"
     TASK="$(yq -r '.task' "$POLICY_FILE")"
     PASS_OUT="$(yq -r '.pass_output // "No issues found."' "$POLICY_FILE")"
     DEFAULT_TARGET="$(yq -r '.default_target // ""' "$POLICY_FILE")"
+    SOURCE_CMD="$(yq -r '.source_cmd // ""' "$POLICY_FILE")"
     RULES="$(yq -r '.rules[] | "- " + .' "$POLICY_FILE")"
 
     PROMPT="$(printf '%s\nRules:\n%s\n- If there are no real security issues, output exactly: "%s"\n' \
@@ -76,8 +77,10 @@ EOF
         "$FEED_SCRIPT" --plain -t "$TEMP" -n "$MAX_TOK" "$PROMPT"
     elif [[ -n "$DEFAULT_TARGET" && -f "$DEFAULT_TARGET" ]]; then
         "$FEED_SCRIPT" --plain -t "$TEMP" -n "$MAX_TOK" "$DEFAULT_TARGET" "$PROMPT"
+    elif [[ -n "$SOURCE_CMD" ]]; then
+        bash -c "$SOURCE_CMD" | "$FEED_SCRIPT" --plain -t "$TEMP" -n "$MAX_TOK" "$PROMPT"
     else
-        echo "[ERR ] No target file or stdin provided for policy '$POLICY_NAME'." >&2
+        echo "[ERR ] No target file, source_cmd, or stdin provided for policy '$POLICY_NAME'." >&2
         return 1
     fi
 }
