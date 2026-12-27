@@ -226,6 +226,7 @@ aegis_atlas() {
             log_success "[atlas] Queued job: ${id}.json (tool=$tool)"
             ;;
         run-once)
+            _atlas_run_triggers
             local count=0 job
             while true; do
                 job="$(find "$ATLAS_QUEUE" -maxdepth 1 -name '*.json' | sort | head -n 1 || true)"
