@@ -40,7 +40,7 @@ _aegis_run_prompt_audit() {
             continue
         fi
 
-        out="$(aegis_policies --start "$name" 2>/dev/null)" || {
+        out="$(aegis_policies --start "$name" 2>&1)" || {
             log_info "  [WARN] $name (execution error or missing target)"
             continue
         }
