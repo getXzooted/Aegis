@@ -1,0 +1,20 @@
+mkdir -p config/templates/motd
+
+cat <<'EOF' > config/templates/motd/99-aegis
+#!/usr/bin/env bash
+STATE_FILE="/var/lib/aegis/atlas/state.json"
+[[ -r "$STATE_FILE" ]] || exit 0
+
+posture="$(jq -r '.posture // "unknown"' "$STATE_FILE" 2>/dev/null || echo "unknown")"
+degraded_list="$(jq -r '[.policies | to_entries[] | select(.value.status=="fail") | "\(.key)(s=\(.value.streak))"] | join(", ")' "$STATE_FILE" 2>/dev/null || echo "")"
+
+echo "----------------------------------------"
+if [[ "$posture" == "degraded" ]]; then
+    echo " AEGIS ATLAS: DEGRADED [${degraded_list}]"
+else
+    echo " AEGIS ATLAS: HEALTHY"
+fi
+echo "----------------------------------------"
+EOF
+
+chmod +x config/templates/motd/99-aegis
