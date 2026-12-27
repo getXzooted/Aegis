@@ -1,6 +1,8 @@
 name: auth_log_triage
 description: Summarize failed logins, brute-force patterns, and sudo escalations
+enabled: true
 default_target: /var/log/auth.log
+source_cmd: "journalctl -u ssh -u sshd -t sudo --no-pager -n 50"
 temp: 0.1
 max_tokens: 512
 task: |

@@ -1,0 +1,15 @@
+name: aegis_perms
+description: Audit ownership and mode bits on Aegis models and configs
+enabled: true
+default_target: ""
+source_cmd: "ls -la /opt/aegis/models /opt/aegis/config/*.yml /opt/aegis/policies/*.yml 2>/dev/null"
+temp: 0.0
+max_tokens: 512
+task: |
+  Inspect these file permissions for weak access controls.
+  Expected: model files (.gguf, .safetensors, .onnx) and manifest.sha256 should be -r--r----- (0440) owned by root:aegis. Config and policy YAML files should not be world-writable or more permissive than 0640.
+rules:
+  - Ignore directory entries starting with "d" unless they are world-writable (o+w).
+  - Ignore "." and ".." and "total" lines.
+  - Do NOT repeat the DATA block in your output.
+pass_output: "No issues found."

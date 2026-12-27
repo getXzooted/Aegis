@@ -1,6 +1,8 @@
 name: open_ports
 description: Check ss -tulpn output for unexpected external listeners
+enabled: true
 default_target: ""
+source_cmd: "ss -tulpn"
 temp: 0.0
 max_tokens: 512
 task: |

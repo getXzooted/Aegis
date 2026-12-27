@@ -1,0 +1,20 @@
+name: sysctl_hardening
+description: Verify hardened kernel and IPv4 sysctl values are active
+enabled: true
+default_target: ""
+source_cmd: "sysctl net.ipv6.conf.all.disable_ipv6 net.ipv4.conf.all.rp_filter net.ipv4.conf.all.accept_redirects kernel.kptr_restrict kernel.dmesg_restrict kernel.yama.ptrace_scope kernel.sysrq 2>/dev/null"
+temp: 0.0
+max_tokens: 512
+task: |
+  Verify each sysctl value meets the hardened baseline:
+  - net.ipv6.conf.all.disable_ipv6 = 1
+  - net.ipv4.conf.all.rp_filter = 1
+  - net.ipv4.conf.all.accept_redirects = 0
+  - kernel.kptr_restrict = 2
+  - kernel.dmesg_restrict = 1
+  - kernel.yama.ptrace_scope = 2
+  - kernel.sysrq = 0
+rules:
+  - Flag only parameters that differ from the exact target values above or are missing.
+  - Do NOT repeat the DATA block in your output.
+pass_output: "No issues found."

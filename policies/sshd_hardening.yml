@@ -1,5 +1,6 @@
 name: sshd_hardening
 description: Flag weak SSH daemon settings
+enabled: true
 default_target: /etc/ssh/sshd_config
 temp: 0.0
 max_tokens: 512

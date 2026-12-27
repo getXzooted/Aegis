@@ -1,0 +1,14 @@
+name: cron_persistence
+description: Flag unexpected cron jobs or non-standard scheduled tasks
+enabled: false
+default_target: ""
+source_cmd: "ls -la /etc/cron.d /var/spool/cron/crontabs 2>/dev/null; crontab -l 2>/dev/null || true"
+temp: 0.0
+max_tokens: 512
+task: |
+  Inspect these cron directories and user crontabs for unexpected, suspicious, or newly added scheduled commands.
+rules:
+  - Standard Debian system files like ".placeholder" or "e2scrub_all" are benign; do NOT flag them.
+  - Flag any custom scripts, curl/wget/nc commands, or unfamiliar root cron jobs.
+  - Do NOT repeat the DATA block in your output.
+pass_output: "No issues found."

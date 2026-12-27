@@ -1,0 +1,14 @@
+name: sudoers_audit
+description: Flag overly permissive NOPASSWD or ALL rules in /etc/sudoers.d
+enabled: true
+default_target: ""
+source_cmd: "grep -rnEv '^(#|$)' /etc/sudoers.d/ 2>/dev/null || true"
+temp: 0.0
+max_tokens: 512
+task: |
+  Review active (uncommented) sudoers rules for excessive privileges such as "NOPASSWD: ALL" or broad wildcard commands.
+rules:
+  - Ignore commented lines or empty output.
+  - Cite the exact file and line number for any overly permissive rule.
+  - Do NOT repeat the DATA block in your output.
+pass_output: "No issues found."
