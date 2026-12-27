@@ -8,3 +8,18 @@ atlas:
   max_temp_c: 78
   cooldown_sec: 45
   default_tool: query
+  max_chain_depth: 2
+
+chains:
+  # When a policy output does NOT contain pass_output ("No issues found.")
+  on_policy_fail:
+    enabled: true
+    follow_up_tool: query
+    follow_up_prompt: "Summarize the risk and suggest 2 remediation steps for this audit finding:"
+  # Optional explicit rules per policy name
+  rules:
+    - match_tool: policy
+      match_arg1: open_ports
+      unless_contains: "No issues found."
+      enqueue_tool: policy
+      enqueue_arg1: iptables_lockdown
