@@ -78,6 +78,7 @@ _atlas_exec_job() {
                 "$running_file" > "$ATLAS_DONE/$name"
             rm -f "$running_file" "$out_file"
             log_success "[atlas] Job done: $name"
+            [[ "${ATLAS_VERBOSE:-0}" -eq 1 ]] && cat "$out_file"
         else
             jq --arg out "$(cat "$out_file")" --arg ts "$(date -Is)" \
                 '.status = "failed" | .completed_at = $ts | .error = $out' \
@@ -135,6 +136,7 @@ aegis_atlas() {
             while true; do
                 job="$(find "$ATLAS_QUEUE" -maxdepth 1 -name '*.json' | sort | head -n 1 || true)"
                 [[ -z "$job" ]] && break
+                ATLAS_VERBOSE=1
                 _atlas_exec_job "$job"
                 count=$((count + 1))
             done
@@ -151,6 +153,42 @@ aegis_atlas() {
                     sleep "$ATLAS_POLL"
                 fi
             done
+            ;;
+        list)
+            local dir_name dir_path
+            for dir_name in done failed; do
+                dir_path="$ATLAS_BASE/$dir_name"
+                [[ -d "$dir_path" ]] || continue
+                log_step "[atlas] $dir_name:"
+                local found=0
+                for jf in "$dir_path"/*.json; do
+                    [[ -f "$jf" ]] || continue
+                    found=1
+                    jq -r '"  \(.id) | tool=\(.tool) | \(.completed_at // "") | \(.arg1)"' "$jf"
+                done
+                (( found == 0 )) && echo "  (none)"
+            done
+            ;;
+        show)
+            local job_id="${1:-}"
+            if [[ -z "$job_id" ]]; then
+                log_error "Usage: aegis atlas show <job_id|latest>"
+                return 1
+            fi
+            local target=""
+            if [[ "$job_id" == "latest" ]]; then
+                target="$(ls -t "$ATLAS_DONE"/*.json "$ATLAS_FAILED"/*.json 2>/dev/null | head -n 1 || true)"
+            else
+                [[ -f "$ATLAS_DONE/${job_id}.json" ]] && target="$ATLAS_DONE/${job_id}.json"
+                [[ -z "$target" && -f "$ATLAS_FAILED/${job_id}.json" ]] && target="$ATLAS_FAILED/${job_id}.json"
+                [[ -z "$target" && -f "$ATLAS_DONE/${job_id}" ]] && target="$ATLAS_DONE/${job_id}"
+                [[ -z "$target" && -f "$ATLAS_FAILED/${job_id}" ]] && target="$ATLAS_FAILED/${job_id}"
+            fi
+            if [[ -z "$target" || ! -f "$target" ]]; then
+                log_error "[atlas] Job not found: $job_id"
+                return 1
+            fi
+            jq -r '"ID:     \(.id)\nSTATUS: \(.status)\nTOOL:   \(.tool)\nINPUT:  \(.arg1)\nDONE:   \(.completed_at // "N/A")\n---\n\(.output // .error // "")"' "$target"
             ;;
         *)
             cat <<'EOF'
