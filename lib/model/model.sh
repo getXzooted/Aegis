@@ -11,7 +11,7 @@ case "$ACTION" in
         for f in "$CONFIG_DIR"/*.yml; do
             [[ -f "$f" ]] || continue
             base="$(basename "$f")"
-            [[ "$base" == "hardening.yml" ]] && continue
+            [[ "$base" == "hardening.yml" || "$base" == "aegis.yml" ]] && continue
             mfile="$("$YQ_BIN" e '.runtime.model_file // ""' "$f" 2>/dev/null || true)"
             [[ -z "$mfile" ]] && continue
             if [[ -f "$AEGIS_SYSTEM_MODELS_DIR/$mfile" ]]; then
@@ -27,8 +27,13 @@ case "$ACTION" in
             exit 1
         fi
         [[ "$PROFILE" != *.yml ]] && PROFILE="${PROFILE}.yml"
-        SRC_YML="$CONFIG_DIR/$PROFILE"
 
+        if [[ "$PROFILE" == "aegis.yml" ]]; then
+            log_error "aegis.yml is the active config, not a selectable profile. Use e.g. olmo-2-7b.yml or olmo-2-1b.yml."
+            exit 1
+        fi
+
+        SRC_YML="$CONFIG_DIR/$PROFILE"
         if [[ ! -f "$SRC_YML" ]]; then
             log_error "Profile not found: $SRC_YML"
             exit 1
