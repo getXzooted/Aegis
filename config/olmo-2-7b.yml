@@ -1,0 +1,13 @@
+# Aegis Model Profile: OLMo-2-1124-7B-Instruct (Q4_K_M)
+# Usage: sudo aegis model use olmo-2-7b.yml
+
+runtime:
+  model_file: OLMo-2-1124-7B-Instruct-Q4_K_M.gguf
+  bind_host: 127.0.0.1
+  bind_port: 8080
+  ctx_size: 4096
+  threads: 4
+  batch_size: 512
+  ubatch_size: 128
+  mlock: false
+  no_webui: true
