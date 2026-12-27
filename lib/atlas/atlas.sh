@@ -15,6 +15,7 @@ _atlas_cfg() {
 _atlas_dirs() {
     ATLAS_BASE="$(_atlas_cfg base_dir /var/lib/aegis/atlas)"
     ATLAS_STATE="$(_atlas_cfg state_file "$ATLAS_BASE/state.json")"
+    ATLAS_DECISIONS="$ATLAS_BASE/decisions.jsonl"
     ATLAS_QUEUE="$(_atlas_cfg queue_dir "$ATLAS_BASE/queue")"
     ATLAS_RUNNING="$(_atlas_cfg running_dir "$ATLAS_BASE/running")"
     ATLAS_DONE="$(_atlas_cfg done_dir "$ATLAS_BASE/done")"
@@ -174,6 +175,23 @@ _atlas_state_update() {
     echo "$prev_status $status $new_streak"
 }
 
+_atlas_log_decision() {
+    local job_id="$1" policy="$2" prev_st="$3" cur_st="$4" streak="$5" gate="$6" action="$7" target="${8:-}" reason="${9:-}"
+    jq -cn \
+        --arg ts "$(date -Is)" \
+        --arg job "$job_id" \
+        --arg policy "$policy" \
+        --arg prev "$prev_st" \
+        --arg cur "$cur_st" \
+        --argjson streak "$streak" \
+        --arg gate "$gate" \
+        --arg action "$action" \
+        --arg target "$target" \
+        --arg reason "$reason" \
+        '{ts:$ts, job:$job, policy:$policy, prev:$prev, cur:$cur, streak:$streak, gate:$gate, action:$action, target:$target, reason:$reason}' \
+        >> "$ATLAS_DECISIONS"
+}
+
 _atlas_decide() {
     local tool="$1" arg1="$2" out_text="$3" depth="$4" job_id="$5"
     local max_depth next_depth
@@ -182,6 +200,7 @@ _atlas_decide() {
 
     if (( depth >= max_depth )); then
         log_warning "[atlas] Chain guard: '$job_id' hit max_chain_depth ($max_depth); stopping."
+        _atlas_log_decision "$job_id" "$arg1" "unknown" "unknown" 0 "chain_guard" "stop" "" "hit max_chain_depth ($max_depth)"
         return 0
     fi
 
@@ -204,19 +223,26 @@ _atlas_decide() {
 
     # Tier 1: Deterministic Gate
     if [[ "$cur_status" == "pass" ]]; then
-        [[ "$prev_status" == "fail" ]] && log_success "[atlas] Recovery detected: '$arg1' returned to pass."
+        if [[ "$prev_status" == "fail" ]]; then
+            log_success "[atlas] Recovery detected: '$arg1' returned to pass."
+            _atlas_log_decision "$job_id" "$arg1" "$prev_status" "$cur_status" "$streak" "deterministic" "recover" "" "returned to pass"
+        else
+            _atlas_log_decision "$job_id" "$arg1" "$prev_status" "$cur_status" "$streak" "deterministic" "noop" "" "policy passed"
+        fi
         return 0
     fi
 
     # Cooldown deduplication check
-    local now_epoch cd_sec last_cd cd_key
+    local now_epoch cd_sec last_cd cd_key remaining
     now_epoch="$(date +%s)"
     cd_sec="$(yq -r '.decision.alert_cooldown_sec // 1800' "$CONFIG_DIR/atlas.yml" 2>/dev/null || echo 1800)"
     cd_key="${arg1}_escalate"
     last_cd="$(jq -r --arg k "$cd_key" '.cooldowns[$k] // 0' "$ATLAS_STATE")"
 
     if (( now_epoch - last_cd < cd_sec )); then
-        log_info "[atlas] Cooldown active for '$arg1' ($((cd_sec - (now_epoch - last_cd)))s left); skipping escalation."
+        remaining=$((cd_sec - (now_epoch - last_cd)))
+        log_info "[atlas] Cooldown active for '$arg1' (${remaining}s left); skipping escalation."
+        _atlas_log_decision "$job_id" "$arg1" "$prev_status" "$cur_status" "$streak" "cooldown" "skip" "" "${remaining}s left"
         return 0
     fi
 
@@ -245,18 +271,22 @@ _atlas_decide() {
 
             if [[ "$action" == "enqueue" && -f "$ATLAS_TOOLS_DIR/$p_tool/$p_tool.sh" && -n "$p_arg1" ]]; then
                 log_info "[atlas] Planner decision: enqueue tool='$p_tool' arg1='$p_arg1' ($p_reason)"
+                _atlas_log_decision "$job_id" "$arg1" "$prev_status" "$cur_status" "$streak" "planner" "enqueue" "${p_tool}:${p_arg1}" "$p_reason"
                 _atlas_enqueue_internal "$p_tool" "$p_arg1" "" "$next_depth" "$job_id"
                 return 0
             else
                 log_info "[atlas] Planner decision: noop ($p_reason)"
+                _atlas_log_decision "$job_id" "$arg1" "$prev_status" "$cur_status" "$streak" "planner" "noop" "" "$p_reason"
                 return 0
             fi
         else
             log_warning "[atlas] Planner returned invalid JSON; falling back to static rules."
+            _atlas_log_decision "$job_id" "$arg1" "$prev_status" "$cur_status" "$streak" "planner" "invalid_json" "" "falling back to static rules"
         fi
     fi
 
     # Fallback: existing static rules in _atlas_chain_job
+    _atlas_log_decision "$job_id" "$arg1" "$prev_status" "$cur_status" "$streak" "static_chain" "fallback" "$arg1" "running static chain rules"
     _atlas_chain_job "$tool" "$arg1" "$out_text" "$depth" "$job_id"
 }
 
@@ -331,6 +361,16 @@ aegis_atlas() {
             [[ -f "$ATLAS_STATE" ]] && posture="$(jq -r '.posture // "unknown"' "$ATLAS_STATE")"
             printf "ATLAS | POSTURE: %s | QUEUE: %d | RUNNING: %d | DONE: %d | FAILED: %d | TEMP: %s\n" \
                 "$posture" "$q" "$r" "$d" "$f" "$temp"
+            ;;
+        history)
+            local limit="${1:-20}"
+            if [[ ! -f "$ATLAS_DECISIONS" ]]; then
+                log_info "[atlas] No decision history yet ($ATLAS_DECISIONS)."
+                return 0
+            fi
+            log_step "[atlas] Decision history (last $limit):"
+            jq -r '"\(.ts) | \(.policy) (\(.prev)->\(.cur), s=\(.streak)) | [\(.gate)] -> \(.action) \(.target) | \(.reason)"' \
+                "$ATLAS_DECISIONS" | tail -n "$limit"
             ;;
         tools)
             log_step "Available Atlas tools:"
@@ -425,6 +465,7 @@ Usage: aegis atlas <command>
 
 Commands:
   status                      Show queue/running/done/failed counts + CPU temp
+  history [n]                 Show recent decision log entries (default: 20)
   tools                       List registered tools in lib/atlas/tools/
   add [tool] [arg1] [arg2]    Enqueue a job (default tool from config/atlas.yml)
   list                        List completed and failed jobs
