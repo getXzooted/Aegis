@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Hardened, write-only SSH forced-command receiver for Hyperion snapshots.
+# Pre-create DROP_DIR as: root:aegis-drop (0770) or aegis-drop:aegis-drop (0750).
+DROP_DIR="/var/lib/aegis/staging/hyperion"
+MAX_BYTES=524288  # 512 KB hard cap per transfer
+
+if [[ ! -d "$DROP_DIR" ]]; then
+    exit 1
+fi
+
+case "${SSH_ORIGINAL_COMMAND:-}" in
+    snapshot)
+        tmp_file="$(mktemp "${DROP_DIR}/.snap.XXXXXX")"
+        head -c "$MAX_BYTES" > "$tmp_file"
+        mv -f "$tmp_file" "${DROP_DIR}/hyperion_snapshot.json"
+        ;;
+    checksum)
+        tmp_file="$(mktemp "${DROP_DIR}/.sum.XXXXXX")"
+        head -c 256 > "$tmp_file"
+        mv -f "$tmp_file" "${DROP_DIR}/hyperion_snapshot.sha256"
+        ;;
+    *)
+        exit 1
+        ;;
+esac
