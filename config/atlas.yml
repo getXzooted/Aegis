@@ -4,19 +4,28 @@ atlas:
   running_dir: /var/lib/aegis/atlas/running
   done_dir: /var/lib/aegis/atlas/done
   failed_dir: /var/lib/aegis/atlas/failed
+  state_file: /var/lib/aegis/atlas/state.json
   poll_sec: 5
   max_temp_c: 78
   cooldown_sec: 45
   default_tool: query
   max_chain_depth: 2
 
+decision:
+  enabled: true
+  alert_cooldown_sec: 1800        # 30 min dedup window per policy
+  escalate_streak: 2              # consecutive fails before escalation/planner
+  planner_enabled: true           # set false for 100% deterministic mode
+  allowed_tools:
+    - policy
+    - query
+    - feed
+
 chains:
-  # When a policy output does NOT contain pass_output ("No issues found.")
   on_policy_fail:
     enabled: true
     follow_up_tool: query
     follow_up_prompt: "Summarize the risk and suggest 2 remediation steps for this audit finding:"
-  # Optional explicit rules per policy name
   rules:
     - match_tool: policy
       match_arg1: open_ports

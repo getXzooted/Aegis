@@ -14,6 +14,7 @@ _atlas_cfg() {
 
 _atlas_dirs() {
     ATLAS_BASE="$(_atlas_cfg base_dir /var/lib/aegis/atlas)"
+    ATLAS_STATE="$(_atlas_cfg state_file "$ATLAS_BASE/state.json")"
     ATLAS_QUEUE="$(_atlas_cfg queue_dir "$ATLAS_BASE/queue")"
     ATLAS_RUNNING="$(_atlas_cfg running_dir "$ATLAS_BASE/running")"
     ATLAS_DONE="$(_atlas_cfg done_dir "$ATLAS_BASE/done")"
@@ -128,6 +129,137 @@ _atlas_chain_job() {
     fi
 }
 
+_atlas_state_init() {
+    if [[ ! -f "$ATLAS_STATE" ]]; then
+        jq -n --arg ts "$(date -Is)" \
+            '{posture: "healthy", last_updated: $ts, policies: {}, cooldowns: {}}' \
+            > "$ATLAS_STATE"
+    fi
+}
+
+# Updates state.json for policy runs and prints: "<prev_status> <new_status> <streak>"
+_atlas_state_update() {
+    local policy="$1" status="$2" summary="${3:-}"
+    _atlas_state_init
+
+    local prev_status prev_streak new_streak posture ts tmp
+    ts="$(date -Is)"
+    prev_status="$(jq -r --arg p "$policy" '.policies[$p].status // "unknown"' "$ATLAS_STATE")"
+    prev_streak="$(jq -r --arg p "$policy" '.policies[$p].streak // 0' "$ATLAS_STATE")"
+
+    if [[ "$prev_status" == "$status" ]]; then
+        new_streak=$((prev_streak + 1))
+    else
+        new_streak=1
+    fi
+
+    tmp="$(mktemp "$ATLAS_BASE/.state.XXXXXX")"
+    jq \
+        --arg p "$policy" \
+        --arg st "$status" \
+        --argjson sk "$new_streak" \
+        --arg sum "${summary:0:300}" \
+        --arg ts "$ts" \
+        '
+        .last_updated = $ts |
+        .policies[$p] = {
+            status: $st,
+            streak: $sk,
+            last_run: $ts,
+            summary: $sum
+        } |
+        .posture = (if any(.policies[]; .status == "fail") then "degraded" else "healthy" end)
+        ' "$ATLAS_STATE" > "$tmp" && mv "$tmp" "$ATLAS_STATE"
+
+    echo "$prev_status $status $new_streak"
+}
+
+_atlas_decide() {
+    local tool="$1" arg1="$2" out_text="$3" depth="$4" job_id="$5"
+    local max_depth next_depth
+    max_depth="$(_atlas_cfg max_chain_depth 2)"
+    next_depth=$((depth + 1))
+
+    if (( depth >= max_depth )); then
+        log_warning "[atlas] Chain guard: '$job_id' hit max_chain_depth ($max_depth); stopping."
+        return 0
+    fi
+
+    # Only update state & run decision gate on policy outputs
+    [[ "$tool" != "policy" ]] && return 0
+
+    local pass_out="No issues found."
+    local pfile="$AEGIS_ROOT/policies/${arg1}.yml"
+    if [[ -f "$pfile" ]]; then
+        pass_out="$(yq -r '.pass_output // "No issues found."' "$pfile" 2>/dev/null || echo "No issues found.")"
+    fi
+
+    local new_status="fail"
+    [[ -n "$out_text" && "$out_text" == *"$pass_out"* ]] && new_status="pass"
+
+    local state_line prev_status cur_status streak
+    state_line="$(_atlas_state_update "$arg1" "$new_status" "$out_text")"
+    read -r prev_status cur_status streak <<< "$state_line"
+    log_info "[atlas] State: policy='$arg1' $prev_status -> $cur_status (streak=$streak)"
+
+    # Tier 1: Deterministic Gate
+    if [[ "$cur_status" == "pass" ]]; then
+        [[ "$prev_status" == "fail" ]] && log_success "[atlas] Recovery detected: '$arg1' returned to pass."
+        return 0
+    fi
+
+    # Cooldown deduplication check
+    local now_epoch cd_sec last_cd cd_key
+    now_epoch="$(date +%s)"
+    cd_sec="$(yq -r '.decision.alert_cooldown_sec // 1800' "$CONFIG_DIR/atlas.yml" 2>/dev/null || echo 1800)"
+    cd_key="${arg1}_escalate"
+    last_cd="$(jq -r --arg k "$cd_key" '.cooldowns[$k] // 0' "$ATLAS_STATE")"
+
+    if (( now_epoch - last_cd < cd_sec )); then
+        log_info "[atlas] Cooldown active for '$arg1' ($((cd_sec - (now_epoch - last_cd)))s left); skipping escalation."
+        return 0
+    fi
+
+    # Record cooldown timestamp
+    local tmp
+    tmp="$(mktemp "$ATLAS_BASE/.state.XXXXXX")"
+    jq --arg k "$cd_key" --argjson t "$now_epoch" '.cooldowns[$k] = $t' "$ATLAS_STATE" > "$tmp" && mv "$tmp" "$ATLAS_STATE"
+
+    # Tier 2: Constrained LLM Planner (only when enabled & streak threshold met)
+    local planner_enabled esc_streak
+    planner_enabled="$(yq -r '.decision.planner_enabled // false' "$CONFIG_DIR/atlas.yml" 2>/dev/null || echo false)"
+    esc_streak="$(yq -r '.decision.escalate_streak // 2' "$CONFIG_DIR/atlas.yml" 2>/dev/null || echo 2)"
+
+    if [[ "$planner_enabled" == "true" && "$streak" -ge "$esc_streak" ]]; then
+        local state_snap prompt raw_resp json_resp action p_tool p_arg1 p_reason
+        state_snap="$(jq -c '{posture, policies}' "$ATLAS_STATE")"
+        prompt="You are Atlas, an offline security auditor. Return ONLY valid JSON with keys: action (enqueue|noop), tool (policy|query|feed), arg1 (string), reason (string). State: ${state_snap}. Latest finding for ${arg1}: ${out_text:0:400}"
+        raw_resp="$(aegis query "$prompt" 2>/dev/null || true)"
+        json_resp="$(printf '%s' "$raw_resp" | grep -oE '\{[^{}]*\}' | tail -n 1 || true)"
+
+        if [[ -n "$json_resp" ]] && jq -e . >/dev/null 2>&1 <<< "$json_resp"; then
+            action="$(jq -r '.action // "noop"' <<< "$json_resp")"
+            p_tool="$(jq -r '.tool // ""' <<< "$json_resp")"
+            p_arg1="$(jq -r '.arg1 // ""' <<< "$json_resp")"
+            p_reason="$(jq -r '.reason // ""' <<< "$json_resp")"
+
+            if [[ "$action" == "enqueue" && -f "$ATLAS_TOOLS_DIR/$p_tool/$p_tool.sh" && -n "$p_arg1" ]]; then
+                log_info "[atlas] Planner decision: enqueue tool='$p_tool' arg1='$p_arg1' ($p_reason)"
+                _atlas_enqueue_internal "$p_tool" "$p_arg1" "" "$next_depth" "$job_id"
+                return 0
+            else
+                log_info "[atlas] Planner decision: noop ($p_reason)"
+                return 0
+            fi
+        else
+            log_warning "[atlas] Planner returned invalid JSON; falling back to static rules."
+        fi
+    fi
+
+    # Fallback: existing static rules in _atlas_chain_job
+    _atlas_chain_job "$tool" "$arg1" "$out_text" "$depth" "$job_id"
+}
+
 _atlas_exec_job() {
     local job_file="$1"
     local name running_file out_file out_text
@@ -153,7 +285,7 @@ _atlas_exec_job() {
             rm -f "$running_file"
             log_success "[atlas] Job done: $name"
             [[ "${ATLAS_VERBOSE:-0}" -eq 1 ]] && cat "$out_file"
-            _atlas_chain_job "$tool" "$arg1" "$out_text" "$depth" "$name"
+            _atlas_decide "$tool" "$arg1" "$out_text" "$depth" "$name"
             rm -f "$out_file"
         else
             out_text="$(cat "$out_file")"
@@ -190,14 +322,15 @@ aegis_atlas() {
 
     case "$cmd" in
         status)
-            local q r d f temp
+            local q r d f temp posture="unknown"
             q="$(find "$ATLAS_QUEUE" -maxdepth 1 -name '*.json' | wc -l)"
             r="$(find "$ATLAS_RUNNING" -maxdepth 1 -name '*.json' | wc -l)"
             d="$(find "$ATLAS_DONE" -maxdepth 1 -name '*.json' | wc -l)"
             f="$(find "$ATLAS_FAILED" -maxdepth 1 -name '*.json' | wc -l)"
             temp="$(awk '{printf "%.1fC", $1/1000}' /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo "N/A")"
-            printf "ATLAS | QUEUE: %d | RUNNING: %d | DONE: %d | FAILED: %d | TEMP: %s\n" \
-                "$q" "$r" "$d" "$f" "$temp"
+            [[ -f "$ATLAS_STATE" ]] && posture="$(jq -r '.posture // "unknown"' "$ATLAS_STATE")"
+            printf "ATLAS | POSTURE: %s | QUEUE: %d | RUNNING: %d | DONE: %d | FAILED: %d | TEMP: %s\n" \
+                "$posture" "$q" "$r" "$d" "$f" "$temp"
             ;;
         tools)
             log_step "Available Atlas tools:"
