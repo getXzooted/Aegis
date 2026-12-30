@@ -2,8 +2,8 @@
 # NETWORK 03: Enforce fail-closed DROP policy when offline lockdown is enabled
 
 if [[ "${AEGIS_NETWORK_OFFLINE_LOCKDOWN:-true}" == "true" && "${AEGIS_HARDENING_FIREWALL_FAIL_CLOSED:-true}" == "true" ]]; then
-    # Allow inbound SSH exclusively from the configured Hyperion sender (if enabled)
-    if [[ "${AEGIS_NETWORK_HYPERION_ALLOW:-false}" == "true" && -n "${AEGIS_NETWORK_HYPERION_IP:-}" ]]; then
+    # Allow inbound SSH exclusively from the configured Hyperion sender (if valid IPv4)
+    if [[ "${AEGIS_NETWORK_HYPERION_ALLOW:-false}" == "true" && "${AEGIS_NETWORK_HYPERION_IP:-}" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
         iptables -A INPUT -p tcp -s "${AEGIS_NETWORK_HYPERION_IP}" --dport 22 -j ACCEPT
         log_success "Allowed TCP/22 (SSH) exclusively from Hyperion (${AEGIS_NETWORK_HYPERION_IP})."
     fi
