@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # LIB: Hyperion Integration Commands (aegis hyperion [allow])
-set -euo pipefail
 
 aegis_hyperion() {
     local subcmd="${1:-help}"
