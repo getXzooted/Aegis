@@ -18,6 +18,8 @@ network:
   offline_lockdown: true
   wireguard_allow: false
   wireguard_iface: wg0
+  hyperion_allow: true
+  hyperion_ip: 10.0.0.X
 
 search:
   searxng_enabled: false
