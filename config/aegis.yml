@@ -19,7 +19,8 @@ network:
   wireguard_allow: false
   wireguard_iface: wg0
   hyperion_allow: false
-  hyperion_ip: REPLACE_WITH_SENDER_IP
+  hyperion_ip: REPLACE_WITH_SENDER_IP # set dynamically by `aegis hyperion allow <IP>`
+  administer: locally                 # locally | ssh
 
 search:
   searxng_enabled: false

@@ -1,13 +1,27 @@
-# Aegis Model Profile: OLMo-2-1124-7B-Instruct (Q4_K_M)
-# Usage: sudo aegis model use olmo-2-7b.yml
+system:
+  user: aegis
+  install_dir: /opt/aegis
+  models_dir: /opt/aegis/models
+  runtime_dir: /opt/aegis/runtime
+  zram_percent: 25
 
 runtime:
-  model_file: OLMo-2-1124-7B-Instruct-Q4_K_M.gguf
   bind_host: 127.0.0.1
   bind_port: 8080
-  ctx_size: 4096
   threads: 4
-  batch_size: 512
-  ubatch_size: 128
-  mlock: false
-  no_webui: true
+  ctx_size: 4096
+  kv_cache_type: q8_0
+  model_file: OLMo-2-1124-7B-Instruct-Q4_K_M.gguf
+  llama_repo: https://github.com/ggml-org/llama.cpp.git
+
+network:
+  offline_lockdown: true
+  wireguard_allow: false
+  wireguard_iface: wg0
+  hyperion_allow: false
+  hyperion_ip: REPLACE_WITH_SENDER_IP
+  administer: locally
+
+search:
+  searxng_enabled: false
+  searxng_url: http://127.0.0.1:8888
