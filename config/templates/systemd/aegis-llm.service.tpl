@@ -1,19 +1,19 @@
 [Unit]
-Description=Aegis Hardened Local LLM Inference Service
+Description=Aegis Hardened Local LLM Policy Service (Phi-3.5-mini)
 After=network.target
 
 [Service]
 Type=simple
-User=__USER__
-Group=__USER__
-ExecStart=__RUNTIME_DIR__/bin/llama-server \
-  -m __MODELS_DIR__/__MODEL_FILE__ \
-  --host __BIND_HOST__ \
-  --port __BIND_PORT__ \
-  -t __THREADS__ \
-  -c __CTX_SIZE__ \
-  -ctk __KV_CACHE__ \
-  -ctv __KV_CACHE__ \
+User=aegis
+Group=aegis
+ExecStart=/opt/aegis/runtime/bin/llama-server \
+  -m /opt/aegis/models/Phi-3.5-mini-instruct-Q4_K_M.gguf \
+  --host 127.0.0.1 \
+  --port 8081 \
+  -t 4 \
+  -c 4096 \
+  -ctk q8_0 \
+  -ctv q8_0 \
   --no-webui
 Restart=on-failure
 RestartSec=5

@@ -48,10 +48,15 @@ _atlas_dispatch_tool() {
         return 1
     fi
 
+    local yq_bin ep_host ep_port
+    yq_bin="$(command -v yq 2>/dev/null || echo "/usr/local/bin/yq")"
+    ep_host="$("$yq_bin" e ".llm_endpoints.${tool}.host // .llm_endpoints.default.host // \"127.0.0.1\"" "$CONFIG_DIR/atlas.yml" 2>/dev/null || echo "127.0.0.1")"
+    ep_port="$("$yq_bin" e ".llm_endpoints.${tool}.port // .llm_endpoints.default.port // \"8080\"" "$CONFIG_DIR/atlas.yml" 2>/dev/null || echo "8080")"
+
     # shellcheck source=/dev/null
     source "$script"
     if declare -F "atlas_tool_${tool}" >/dev/null; then
-        "atlas_tool_${tool}" "$@"
+        AEGIS_RUNTIME_BIND_HOST="$ep_host" AEGIS_RUNTIME_BIND_PORT="$ep_port" "atlas_tool_${tool}" "$@"
     else
         log_error "[atlas] Tool '$tool' missing function: atlas_tool_${tool}"
         return 1

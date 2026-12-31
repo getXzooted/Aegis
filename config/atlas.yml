@@ -33,3 +33,14 @@ chains:
       unless_contains: "No issues found."
       enqueue_tool: policy
       enqueue_arg1: iptables_lockdown
+
+llm_endpoints:
+  default:
+    host: 127.0.0.1
+    port: 8080
+  policy:
+    host: 127.0.0.1
+    port: 8081
+  feed:
+    host: 127.0.0.1
+    port: 8080
