@@ -21,6 +21,15 @@ case "${SSH_ORIGINAL_COMMAND:-}" in
         head -c 256 > "$tmp_file"
         mv -f "$tmp_file" "${DROP_DIR}/hyperion_snapshot.sha256"
         ;;
+    alerts)
+        tmp_file="$(mktemp "${DROP_DIR}/.alert.XXXXXX")"
+        head -c 65536 > "$tmp_file"
+        if [[ -s "$tmp_file" ]]; then
+            cat "$tmp_file" >> "${DROP_DIR}/suricata_alerts.jsonl"
+            printf '\n' >> "${DROP_DIR}/suricata_alerts.jsonl"
+        fi
+        rm -f "$tmp_file"
+        ;;
     *)
         exit 1
         ;;
