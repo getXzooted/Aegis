@@ -22,11 +22,33 @@ command -v git >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq
 echo "[INFO] Cloning Aegis from $REPO_URL..."
 git clone --depth 1 "$REPO_URL" "$TMP_DIR"
 
+CFG_FILE="$INSTALL_DIR/config/aegis.yml"
+SAVED_H_ALLOW=""
+SAVED_H_IP=""
+SAVED_ADMIN=""
+
+if [[ -f "$CFG_FILE" && -x /usr/local/bin/yq ]]; then
+    SAVED_H_ALLOW="$(/usr/local/bin/yq e -r '.network.hyperion_allow // ""' "$CFG_FILE" 2>/dev/null || true)"
+    SAVED_H_IP="$(/usr/local/bin/yq e -r '.network.hyperion_ip // ""' "$CFG_FILE" 2>/dev/null || true)"
+    SAVED_ADMIN="$(/usr/local/bin/yq e -r '.network.administer // ""' "$CFG_FILE" 2>/dev/null || true)"
+fi
+
 echo "[INFO] Deploying runtime files to $INSTALL_DIR..."
 mkdir -p "$INSTALL_DIR"
 for item in bin config core lib modules policies env.sh; do
     [[ -e "$TMP_DIR/$item" ]] && cp -r "$TMP_DIR/$item" "$INSTALL_DIR/"
 done
+
+if [[ -f "$CFG_FILE" && -x /usr/local/bin/yq ]]; then
+    if [[ "$SAVED_H_ALLOW" == "true" && -n "$SAVED_H_IP" && "$SAVED_H_IP" != REPLACE_* ]]; then
+        /usr/local/bin/yq e -i ".network.hyperion_allow = true | .network.hyperion_ip = \"${SAVED_H_IP}\"" "$CFG_FILE"
+        echo "[INFO] Preserved Hyperion allow rule (${SAVED_H_IP}) in $CFG_FILE"
+    fi
+    if [[ -n "$SAVED_ADMIN" && "$SAVED_ADMIN" != "null" ]]; then
+        /usr/local/bin/yq e -i ".network.administer = \"${SAVED_ADMIN}\"" "$CFG_FILE"
+    fi
+    chmod 0640 "$CFG_FILE"
+fi
 
 chmod +x "$INSTALL_DIR/bin/aegis"
 find "$INSTALL_DIR" -type f -name "*.sh" -exec chmod +x {} +

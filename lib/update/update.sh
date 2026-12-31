@@ -71,6 +71,16 @@ EOF
         git clone --depth 1 --branch "$latest_tag" "$AEGIS_REPO" "$tmp_dir"
     fi
 
+local cfg_file="$AEGIS_ROOT/config/aegis.yml"
+    local yq_bin saved_h_allow="" saved_h_ip="" saved_admin=""
+    yq_bin="$(command -v yq 2>/dev/null || echo "/usr/local/bin/yq")"
+
+    if [[ -f "$cfg_file" && -x "$yq_bin" ]]; then
+        saved_h_allow="$("$yq_bin" e -r '.network.hyperion_allow // ""' "$cfg_file" 2>/dev/null || true)"
+        saved_h_ip="$("$yq_bin" e -r '.network.hyperion_ip // ""' "$cfg_file" 2>/dev/null || true)"
+        saved_admin="$("$yq_bin" e -r '.network.administer // ""' "$cfg_file" 2>/dev/null || true)"
+    fi
+
     log_info "Syncing code files to $AEGIS_ROOT (models/ and runtime/ untouched)..."
     local item
     for item in bin config core lib modules policies env.sh; do
@@ -80,6 +90,16 @@ EOF
         fi
     done
 
+    if [[ -f "$cfg_file" && -x "$yq_bin" ]]; then
+        if [[ "$saved_h_allow" == "true" && -n "$saved_h_ip" && "$saved_h_ip" != REPLACE_* ]]; then
+            "$yq_bin" e -i ".network.hyperion_allow = true | .network.hyperion_ip = \"${saved_h_ip}\"" "$cfg_file"
+            log_success "Preserved Hyperion allow rule (${saved_h_ip}) in $cfg_file"
+        fi
+        if [[ -n "$saved_admin" && "$saved_admin" != "null" ]]; then
+            "$yq_bin" e -i ".network.administer = \"${saved_admin}\"" "$cfg_file"
+        fi
+        chmod 0640 "$cfg_file"
+    fi
     chmod +x "$AEGIS_ROOT/bin/aegis"
     find "$AEGIS_ROOT" -type f -name "*.sh" -exec chmod +x {} +
     ln -sf "$AEGIS_ROOT/bin/aegis" /usr/local/bin/aegis

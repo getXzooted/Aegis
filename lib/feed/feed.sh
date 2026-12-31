@@ -30,6 +30,13 @@ MAX_INPUT_BYTES="${FEED_MAX_BYTES:-24576}"   # ~24 KB safety cap for Pi context
 DEFAULT_TEMP="${FEED_TEMP:-0.2}"
 DEFAULT_PREDICT="${FEED_N_PREDICT:-1024}"
 DEFAULT_TIMEOUT="${FEED_TIMEOUT:-180}"
+MAX_INPUT_BYTES="${FEED_MAX_BYTES:-24576}"   # ~24 KB safety cap for Pi context
+DEFAULT_TEMP="${FEED_TEMP:-0.2}"
+DEFAULT_PREDICT="${FEED_N_PREDICT:-1024}"
+DEFAULT_TIMEOUT="${FEED_TIMEOUT:-180}"
+DEFAULT_REPEAT_PENALTY="${FEED_REPEAT_PENALTY:-1.18}"
+DEFAULT_REPEAT_LAST_N="${FEED_REPEAT_LAST_N:-128}"
+DEFAULT_PRESENCE_PENALTY="${FEED_PRESENCE_PENALTY:-0.2}"
 
 usage() {
     cat <<'EOF'
@@ -164,13 +171,24 @@ ${USER_PROMPT}
 EOF
 )"
 
-# Build JSON payload safely via jq (numeric coercion for temp/n_predict)
+# Build JSON payload safely via jq (numeric coercion + repetition guards for 1B models)
 PAYLOAD="$(jq -n \
     --arg prompt "$FULL_PROMPT" \
     --argjson n_predict "$MAX_TOK" \
     --argjson temp "$TEMP" \
-    '{prompt: $prompt, n_predict: $n_predict, temperature: $temp}')"
-
+    --argjson repeat_penalty "$DEFAULT_REPEAT_PENALTY" \
+    --argjson repeat_last_n "$DEFAULT_REPEAT_LAST_N" \
+    --argjson presence_penalty "$DEFAULT_PRESENCE_PENALTY" \
+    '{
+        prompt: $prompt,
+        n_predict: $n_predict,
+        temperature: $temp,
+        repeat_penalty: $repeat_penalty,
+        repeat_last_n: $repeat_last_n,
+        presence_penalty: $presence_penalty,
+        stop: ["--- END DATA ---", "--- BEGIN DATA:", "```yaml\n```", "\n\n\n\n"]
+    }')"
+    
 RAW_RESP="$(curl -sS --max-time "$DEFAULT_TIMEOUT" -X POST "$API_URL" \
     -H "Content-Type: application/json" \
     -d "$PAYLOAD" 2>&1)" || {

@@ -57,17 +57,29 @@ _hyperion_allow() {
     fi
     passwd -l aegis-drop >/dev/null 2>&1 || true
 
-    # 2. Auto-bootstrap: if aegis-drop has no key yet, temporarily allow admin SSH
+   # 2. Ensure aegis-drop exists with /bin/bash and a locked password (no password login)
+    if ! id aegis-drop >/dev/null 2>&1; then
+        useradd -m -s /bin/bash aegis-drop
+    else
+        usermod -s /bin/bash aegis-drop
+    fi
+    passwd -l aegis-drop >/dev/null 2>&1 || true
+
+    mkdir -p /var/lib/aegis/staging/hyperion
+    chown aegis-drop:aegis-drop /var/lib/aegis/staging/hyperion
+    chmod 0750 /var/lib/aegis/staging/hyperion
+
+    # 3. Auto-bootstrap: if aegis-drop has no key yet, temporarily allow admin SSH
     if [[ ! -s /home/aegis-drop/.ssh/authorized_keys ]]; then
         "$yq_bin" e -i '.network.administer = "ssh"' "$cfg"
         log_info "No authorized_keys for aegis-drop yet; temporarily set network.administer=ssh"
     fi
 
-    # 3. Read administer mode from config/aegis.yml (defaults to locally if unset)
+    # 4. Read administer mode from config/aegis.yml (defaults to locally if unset)
     local admin_mode
     admin_mode="$("$yq_bin" e -r '.network.administer // "locally"' "$cfg" 2>/dev/null || echo "locally")"
 
-    # 4. Write hardened sshd drop-in for aegis-drop (+ AllowUsers if locally)
+    # 5. Write hardened sshd drop-in for aegis-drop (+ AllowUsers if locally)
     mkdir -p /etc/ssh/sshd_config.d
     {
         if [[ "$admin_mode" == "locally" ]]; then
@@ -86,7 +98,7 @@ Match User aegis-drop
 SSHEOF
     } > /etc/ssh/sshd_config.d/aegis-drop.conf
 
-    # 5. Validate sshd config before enabling/reloading SSH
+    # 6. Validate sshd config before enabling/reloading SSH
     if sshd -t; then
         systemctl enable --now ssh
         systemctl reload ssh

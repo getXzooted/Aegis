@@ -35,12 +35,16 @@ chains:
       enqueue_arg1: iptables_lockdown
 
 llm_endpoints:
+  mode: single   # single | multi (in single mode, all tools route to `default`)
   default:
     host: 127.0.0.1
     port: 8080
+    model: OLMo-2-0425-1B-Instruct-Q4_K_M.gguf
   policy:
     host: 127.0.0.1
     port: 8081
+    model: Phi-3.5-mini-instruct-Q4_K_M.gguf
   feed:
     host: 127.0.0.1
     port: 8080
+    model: OLMo-2-0425-1B-Instruct-Q4_K_M.gguf
